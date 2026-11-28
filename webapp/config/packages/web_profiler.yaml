@@ -14,4 +14,7 @@ when@test:
         intercept_redirects: false
 
     framework:
-        profiler: { collect: false }
+        profiler:
+            collect: false
+            # Not setting this to true is deprecated since Symfony 7.3.
+            collect_serializer_data: true
