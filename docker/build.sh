@@ -7,7 +7,8 @@
 #   --ref <git ref>        commit, branch or tag to build (default: HEAD); uncommitted changes are never included
 #   --images "<list>"      images to build, from: domserver judgehost contributor (default: domserver judgehost)
 #   --registry <prefix>    image name prefix (default: ghcr.io/delta-cs)
-#   --push                 push the images after building
+#   --test                 smoke-test each image after building it (and before pushing it)
+#   --push                 push the images after building (and testing)
 #   --latest               also tag (and with --push, push) them as latest
 #   --cache                build with docker buildx and a registry build cache (<image>:buildcache);
 #                          needs a docker-container builder and a registry login (used by GitHub Actions)
@@ -31,6 +32,7 @@ REF=HEAD
 IMAGES="domserver judgehost"
 REGISTRY=ghcr.io/delta-cs
 PUSH=0
+TEST=0
 LATEST=0
 CACHE=0
 REBUILD_CHROOT=0
@@ -42,16 +44,17 @@ while [ "$#" -gt 0 ]; do
 		--images) IMAGES="$2"; shift 2 ;;
 		--registry) REGISTRY="$2"; shift 2 ;;
 		--push) PUSH=1; shift ;;
+		--test) TEST=1; shift ;;
 		--latest) LATEST=1; shift ;;
 		--cache) CACHE=1; shift ;;
 		--rebuild-chroot) REBUILD_CHROOT=1; shift ;;
-		-h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		-*) echo "Unknown option $1" >&2; exit 1 ;;
 		*) VERSION="$1"; shift ;;
 	esac
 done
 if [ -z "$VERSION" ]; then
-	echo "Usage: $0 [--ref <git ref>] [--images \"domserver judgehost contributor\"] [--registry <prefix>] [--push] [--latest] [--cache] [--rebuild-chroot] <version>" >&2
+	echo "Usage: $0 [--ref <git ref>] [--images \"domserver judgehost contributor\"] [--registry <prefix>] [--test] [--push] [--latest] [--cache] [--rebuild-chroot] <version>" >&2
 	exit 1
 fi
 
@@ -85,24 +88,78 @@ source_tarball() {
 	fi
 }
 
-# build_image <image> <dockerfile> <context> [docker build arguments...]
-# Builds <image>:<version> (and :latest), and pushes it with --push.
+# Smoke tests, run against <image>:<version>.
+test_domserver() {
+	local image="$1" net="seminar-smoke-$$"
+	# shellcheck disable=SC2064 # expand now: the names are local
+	trap "docker rm -f $net-db $net-domserver >/dev/null 2>&1; docker network rm $net >/dev/null 2>&1; cleanup" EXIT
+	docker network create "$net" >/dev/null
+	docker run -d --name "$net-db" --network "$net" -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=domjudge \
+		-e MYSQL_USER=domjudge -e MYSQL_PASSWORD=domjudge mysql:8.0.34 --max-connections=1000 >/dev/null
+	docker run -d --name "$net-domserver" --network "$net" -e MYSQL_HOST="$net-db" \
+		-e MYSQL_ROOT_PASSWORD=root -e MYSQL_PASSWORD=domjudge "$image:$VERSION" >/dev/null
+	local status=starting
+	for _ in $(seq 1 60); do
+		status=$(docker inspect -f '{{.State.Health.Status}}' "$net-domserver")
+		[ "$status" = healthy ] && break
+		sleep 5
+	done
+	docker logs "$net-domserver" 2>&1 | tail -30
+	[ "$status" = healthy ] || { echo "[!!] The domserver did not become healthy" >&2; return 1; }
+	# The API answers with the version, and the public pages render.
+	docker exec "$net-domserver" curl --fail --silent http://localhost/api/v4/info
+	echo
+	docker exec "$net-domserver" curl --fail --silent -o /dev/null http://localhost/public
+	docker rm -f "$net-db" "$net-domserver" >/dev/null
+	docker network rm "$net" >/dev/null
+	trap cleanup EXIT
+}
+
+test_judgehost() {
+	# Every language the seminar offers must be in the judging chroot.
+	docker run --rm --entrypoint bash "$1:$VERSION" -c '
+		set -e
+		for tool in gcc g++ python3 java javac dotnet mcs node tsc rustc kotlinc lua go php; do
+			chroot /chroot/domjudge sh -c "command -v $tool" >/dev/null || { echo "missing in the chroot: $tool" >&2; exit 1; }
+		done
+		chroot /chroot/domjudge gcc --version | head -1
+		chroot /chroot/domjudge python3 --version
+		chroot /chroot/domjudge dotnet --list-sdks
+		chroot /chroot/domjudge tsc -v
+		test -x /opt/domjudge/judgehost/bin/judgedaemon'
+}
+
+# build_image <name> <dockerfile> <context> [docker build arguments...]
+# Builds <registry>/seminar-<name>:<version> (and :latest), tests it with --test and pushes it with --push.
 build_image() {
-	local image="$1" dockerfile="$2" context="$3"
+	local name="$1" dockerfile="$2" context="$3"
 	shift 3
-	local tags=(-t "$image:$VERSION")
-	[ "$LATEST" = 1 ] && tags+=(-t "$image:latest")
-	if [ "$CACHE" = 1 ]; then
-		# BuildKit pushes its own layer blobs, so unchanged layers keep their digest across releases.
-		local output=--load
-		[ "$PUSH" = 1 ] && output=--push
-		docker buildx build "${LABELS[@]}" "${tags[@]}" "$@" \
-			--cache-from "type=registry,ref=$image:buildcache" \
-			--cache-to "type=registry,ref=$image:buildcache,mode=max" \
-			"$output" -f "$dockerfile" "$context"
-	else
-		docker build "${LABELS[@]}" "${tags[@]}" "$@" -f "$dockerfile" "$context"
-		if [ "$PUSH" = 1 ]; then
+	local image="$REGISTRY/seminar-$name"
+	local args=("${LABELS[@]}" -t "$image:$VERSION" "$@" -f "$dockerfile")
+	[ "$LATEST" = 1 ] && args+=(-t "$image:latest")
+	# BuildKit pushes its own layer blobs, so unchanged layers keep their digests across releases.
+	local cache=(--cache-from "type=registry,ref=$image:buildcache" --cache-to "type=registry,ref=$image:buildcache,mode=max")
+
+	section "Building $image:$VERSION"
+	if [ "$CACHE" = 0 ]; then
+		docker build "${args[@]}" "$context"
+	elif [ "$TEST" = 1 ] || [ "$PUSH" = 0 ]; then
+		docker buildx build "${args[@]}" "${cache[@]}" --load "$context"
+	fi
+	if [ "$TEST" = 1 ]; then
+		section "Testing $image:$VERSION"
+		case "$name" in
+			domserver) test_domserver "$image" ;;
+			judgehost) test_judgehost "$image" ;;
+			*) echo "[..] No smoke test for $name" ;;
+		esac
+	fi
+	if [ "$PUSH" = 1 ]; then
+		section "Pushing $image:$VERSION"
+		if [ "$CACHE" = 1 ]; then
+			# Everything comes from the cache by now; this only pushes.
+			docker buildx build "${args[@]}" "${cache[@]}" --push "$context"
+		else
 			docker push "$image:$VERSION"
 			[ "$LATEST" = 1 ] && docker push "$image:latest"
 		fi
@@ -164,19 +221,16 @@ for image in $IMAGES; do
 	case "$image" in
 		domserver)
 			source_tarball
-			section "Building $REGISTRY/seminar-domserver:$VERSION"
-			build_image "$REGISTRY/seminar-domserver" domserver/Dockerfile .
+			build_image domserver domserver/Dockerfile .
 			;;
 		judgehost)
 			source_tarball
 			chroot="$REGISTRY/seminar-judgehost-chroot:$(chroot_hash)"
 			ensure_chroot "$chroot"
-			section "Building $REGISTRY/seminar-judgehost:$VERSION"
-			build_image "$REGISTRY/seminar-judgehost" judgehost/Dockerfile . --build-arg "CHROOT_IMAGE=$chroot"
+			build_image judgehost judgehost/Dockerfile . --build-arg "CHROOT_IMAGE=$chroot"
 			;;
 		contributor)
-			section "Building $REGISTRY/seminar-domjudge-contributor:$VERSION"
-			build_image "$REGISTRY/seminar-domjudge-contributor" contributor/Dockerfile contributor
+			build_image domjudge-contributor contributor/Dockerfile contributor
 			;;
 		*) echo "Unknown image '$image'" >&2; exit 1 ;;
 	esac
