@@ -527,7 +527,7 @@ if (posix_getuid()==0 || posix_geteuid()==0) {
     exit(1);
 }
 
-$myhost = trim(`hostname | cut -d . -f 1`);
+$myhost = trim((string)shell_exec('hostname | cut -d . -f 1'));
 if (isset($options['daemonid'])) {
     if (preg_match('/^\d+$/', $options['daemonid'])) {
         $myhost = $myhost . "-" . $options['daemonid'];

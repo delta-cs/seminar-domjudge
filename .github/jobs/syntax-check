@@ -61,6 +61,7 @@ while read -r i ; do
 		# SC2010: keep easy to read scripts as we don't have non-alphanumeric filenames
         # SC2034: many "unused variables" are actually used, or in compile scripts declared on purpose
 		# SC2046,SC2061,SC2086: there are too many cases where quoting is not necessary and tedious
-		shellcheck -f gcc -e 1072,1091,2006,2010,2034,2046,2061,2086 "$i" | sed -e 's|^./|shellcheck: |'
+		# SC2329: functions called indirectly (by a trap, or by name in the test scripts)
+		shellcheck -f gcc -e 1072,1091,2006,2010,2034,2046,2061,2086,2329 "$i" | sed -e 's|^./|shellcheck: |'
 	fi
 done
