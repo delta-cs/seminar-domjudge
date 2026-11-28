@@ -26,8 +26,8 @@ Actions → **Docker images** → **Run workflow**:
 - **rebuild_chroot**: build the judging chroot even if it is unchanged, e.g. to pick up
   Ubuntu security updates in it
 
-Each image is built, smoke-tested (the domserver must start against MySQL and answer the
-API, the judgehost chroot must contain every language) and only then pushed.
+Each ticked image is built, smoke-tested (`build.sh --test`: the domserver must start against
+MySQL and answer the API, the judgehost chroot must contain every language) and only then pushed.
 
 ### Caching
 
@@ -50,6 +50,7 @@ a new chroot, takes about 35 minutes.
 
 ```shell
 docker/build.sh 0.6.0                                    # domserver + judgehost from HEAD
+docker/build.sh --test 0.6.0                             # ... and smoke-test them
 docker/build.sh --ref 9.0.2 --images judgehost 0.6.0     # one image from another ref
 docker/build.sh --images contributor 0.6.0               # the development image
 docker/build.sh --push --latest 0.6.0                    # push (after: docker login ghcr.io)

@@ -37,116 +37,47 @@ permissions:
   contents: read
   packages: write
 
-env:
-  REGISTRY: ghcr.io/delta-cs
-  VERSION: ${{ inputs.version }}
-  # --cache: BuildKit with a build cache in the registry (<image>:buildcache).
-  BUILD: docker/build.sh --cache --registry ghcr.io/delta-cs ${{ inputs.latest && '--latest' || '' }}
-
 jobs:
-  domserver:
-    if: ${{ inputs.domserver }}
+  image:
+    name: ${{ matrix.image }}
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [domserver, judgehost, contributor]
+        # Leave out the images that were not ticked.
+        exclude:
+          - image: ${{ !inputs.domserver && 'domserver' || '' }}
+          - image: ${{ !inputs.judgehost && 'judgehost' || '' }}
+          - image: ${{ !inputs.contributor && 'contributor' || '' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ inputs.ref }}
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          version: v0.39.0
-          driver-opts: image=moby/buildkit:v0.35.0
-      - name: Log in to the GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build
-        run: $BUILD --images domserver "$VERSION"
-      - name: Smoke test
-        run: |
-          docker network create smoke
-          docker run -d --name mysql --network smoke -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=domjudge \
-            -e MYSQL_USER=domjudge -e MYSQL_PASSWORD=domjudge mysql:8.0.34 --max-connections=1000
-          docker run -d --name domserver --network smoke -p 8080:80 -e MYSQL_HOST=mysql \
-            -e MYSQL_ROOT_PASSWORD=root -e MYSQL_PASSWORD=domjudge "$REGISTRY/seminar-domserver:$VERSION"
-          for i in $(seq 1 60); do
-            status=$(docker inspect -f '{{.State.Health.Status}}' domserver)
-            [ "$status" = healthy ] && break
-            sleep 5
-          done
-          docker logs domserver | tail -30
-          [ "$status" = healthy ] || { echo "domserver did not become healthy" >&2; exit 1; }
-          curl --fail --silent http://localhost:8080/api/v4/info
-          curl --fail --silent -o /dev/null http://localhost:8080/public
-      - name: Push
-        # Everything comes from the build cache; BuildKit pushes its own layers, so unchanged
-        # layers keep their digests and servers only pull what changed.
-        run: $BUILD --push --images domserver "$VERSION"
-
-  judgehost:
-    if: ${{ inputs.judgehost }}
-    runs-on: ubuntu-24.04
-    steps:
       - name: Free disk space
         # The chroot, the build stage and the 6 GB image do not fit next to the runner's preinstalled SDKs.
+        if: ${{ matrix.image == 'judgehost' }}
         run: |
-          df -h /
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h /
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          ref: ${{ inputs.ref }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           version: v0.39.0
           driver-opts: image=moby/buildkit:v0.35.0
-      - name: Log in to the GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build
-        run: $BUILD --images judgehost ${{ inputs.rebuild_chroot && '--rebuild-chroot' || '' }} "$VERSION"
-      - name: Smoke test
-        # Every language the seminar offers must be in the judging chroot.
-        run: |
-          docker run --rm --entrypoint bash "$REGISTRY/seminar-judgehost:$VERSION" -c '
-            set -e
-            for tool in gcc g++ python3 java javac dotnet mcs node tsc rustc kotlinc lua go php; do
-              chroot /chroot/domjudge sh -c "command -v $tool" >/dev/null || { echo "missing in chroot: $tool"; exit 1; }
-            done
-            chroot /chroot/domjudge gcc --version | head -1
-            chroot /chroot/domjudge python3 --version
-            chroot /chroot/domjudge dotnet --list-sdks
-            chroot /chroot/domjudge tsc -v
-            test -x /opt/domjudge/judgehost/bin/judgedaemon'
-      - name: Push
-        # Everything comes from the build cache; BuildKit pushes its own layers, so unchanged
-        # layers keep their digests and servers only pull what changed.
-        run: $BUILD --push --images judgehost "$VERSION"
-
-  contributor:
-    if: ${{ inputs.contributor }}
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          ref: ${{ inputs.ref }}
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        with:
-          version: v0.39.0
-          driver-opts: image=moby/buildkit:v0.35.0
-      - name: Log in to the GitHub Container Registry
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Build
-        run: $BUILD --images contributor "$VERSION"
-      - name: Push
-        # Everything comes from the build cache; BuildKit pushes its own layers, so unchanged
-        # layers keep their digests and servers only pull what changed.
-        run: $BUILD --push --images contributor "$VERSION"
+      - name: Build, test and push
+        # --cache: BuildKit with a build cache in the registry (<image>:buildcache).
+        # An image is only pushed after its smoke test passed.
+        env:
+          VERSION: ${{ inputs.version }}
+        run: >-
+          docker/build.sh --cache --test --push
+          --registry ghcr.io/delta-cs
+          --images ${{ matrix.image }}
+          ${{ inputs.latest && '--latest' || '' }}
+          ${{ inputs.rebuild_chroot && '--rebuild-chroot' || '' }}
+          "$VERSION"
