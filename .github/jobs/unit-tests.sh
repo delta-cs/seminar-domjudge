@@ -29,7 +29,8 @@ cd /opt/domjudge/domserver
 # Run phpunit tests.
 set +e
 echo "unused:sqlserver:domjudge:domjudge:domjudge:3306" > /opt/domjudge/domserver/etc/dbpasswords.secret
-php webapp/bin/phpunit -c webapp/phpunit.xml.dist webapp/tests/$unittest ${filter:+--filter "$filter"} --log-junit ${ARTIFACTS}/unit-tests.xml --colors=never | tee "$ARTIFACTS"/phpunit.out
+# The image enables pcov by default, which slows every test down; no coverage is collected.
+php -dpcov.enabled=0 webapp/bin/phpunit -c webapp/phpunit.xml.dist webapp/tests/$unittest ${filter:+--filter "$filter"} --log-junit ${ARTIFACTS}/unit-tests.xml --colors=never | tee "$ARTIFACTS"/phpunit.out
 UNITSUCCESS=${PIPESTATUS[0]}
 
 # Store the unit tests also in the root for the GHA
