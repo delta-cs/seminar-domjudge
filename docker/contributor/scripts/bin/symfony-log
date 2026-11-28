@@ -1,0 +1,12 @@
+#!/bin/bash
+if [ -z "$PROJECT_DIR" ]
+then
+  PROJECT_DIR=/domjudge
+fi
+
+if [[ -d "${PROJECT_DIR}/webapp/var/log" ]]
+then
+    tail -F "${PROJECT_DIR}/webapp/var/log/dev.log"
+else
+    tail -F "${PROJECT_DIR}/webapp/var/logs/dev.log"
+fi
