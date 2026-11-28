@@ -7,6 +7,8 @@ name: CI
 # The long jobs only run when a change touches what they test (see "Detect changes"); the
 # last job, "All checks passed", sums everything up.
 #
+# CodeQL runs weekly (and when started by hand), not on every change.
+#
 # Most jobs run in domjudge/gitlabci, the image with every build and test dependency that
 # upstream DOMjudge uses too, pinned by digest.
 
@@ -15,6 +17,8 @@ on:
   push:
     branches:
       - '[0-9]+.[0-9]+.[0-9]+'
+  schedule:
+    - cron: '17 3 * * 1' # Mondays 03:17 UTC, on the default branch: CodeQL only
   workflow_dispatch:
 
 concurrency:
@@ -32,16 +36,17 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      autoconf: ${{ steps.filter.outputs.autoconf }}
-      chroot: ${{ steps.filter.outputs.chroot }}
-      judge: ${{ steps.filter.outputs.judge }}
-      phpstan: ${{ steps.filter.outputs.phpstan }}
-      webapp: ${{ steps.filter.outputs.webapp }}
-      code: ${{ steps.filter.outputs.code }}
+      autoconf: ${{ github.event_name == 'schedule' && 'false' || steps.filter.outputs.autoconf }}
+      chroot: ${{ github.event_name == 'schedule' && 'false' || steps.filter.outputs.chroot }}
+      judge: ${{ github.event_name == 'schedule' && 'false' || steps.filter.outputs.judge }}
+      phpstan: ${{ github.event_name == 'schedule' && 'false' || steps.filter.outputs.phpstan }}
+      webapp: ${{ github.event_name == 'schedule' && 'false' || steps.filter.outputs.webapp }}
+      code: ${{ github.event_name == 'schedule' && 'false' || steps.filter.outputs.code }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Match the changed files against the filters
         id: filter
+        if: ${{ github.event_name != 'schedule' }}
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         with:
           # Keep the lists generous: a job that runs needlessly costs minutes, a job that is
@@ -101,6 +106,7 @@ jobs:
 
   lint:
     name: Lint
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     container:
       image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
@@ -180,7 +186,7 @@ jobs:
             || { webapp/vendor/bin/phpstan analyse --configuration=webapp/phpstan.dist.neon --no-progress; exit 1; }
 
   tests:
-    name: Tests (PHP ${{ matrix.php }}, ${{ matrix.suite }})
+    name: Tests (${{ matrix.suite }}${{ matrix.part && format(', {0}', matrix.part) || '' }})
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.webapp != 'false' }}
     runs-on: ubuntu-24.04
@@ -201,29 +207,36 @@ jobs:
         options: >-
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=10s --health-timeout=5s --health-retries=3
+    env:
+      PHP: '8.3' # what production runs (Ubuntu 24.04)
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.1', '8.4']
-        suite: [Unit, E2E]
+        include:
+          - suite: Unit
+          # The page traversal is most of the time; split it over two jobs.
+          - { suite: E2E, part: role access, filter: '/::(testRoleAccess|testNoContestAccess)\b/' }
+          - { suite: E2E, part: other roles, filter: '/::testRoleAccessOtherRoles\b/' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install DOMjudge
-        run: .github/jobs/baseinstall.sh unit install ${{ matrix.php }} test
+        run: .github/jobs/baseinstall.sh unit install "$PHP" test
       - name: Run the tests
-        run: .github/jobs/unit-tests.sh ${{ matrix.php }} ${{ matrix.suite }}
+        env:
+          FILTER: ${{ matrix.filter }}
+        run: .github/jobs/unit-tests.sh "$PHP" ${{ matrix.suite }} "$FILTER"
       - name: Publish the test results
         if: ${{ !cancelled() }}
         uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
         with:
           comment_mode: changes in failures
-          check_name: Test results (PHP ${{ matrix.php }}, ${{ matrix.suite }})
-          files: unit-tests-${{ matrix.php }}-${{ matrix.suite }}.xml
+          check_name: Test results (${{ matrix.suite }}${{ matrix.part && format(', {0}', matrix.part) || '' }})
+          files: unit-tests-${{ env.PHP }}-${{ matrix.suite }}.xml
       - name: Upload the logs
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: logs-tests-${{ matrix.php }}-${{ matrix.suite }}
+          name: logs-tests-${{ matrix.suite }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
           path: |
             /var/log/nginx
             /opt/domjudge/domserver/webapp/var/log/*.log
@@ -293,11 +306,20 @@ jobs:
     services: *database
     env:
       CURLOPTS: --fail -sq -m 30 -b /tmp/cookiejar
+      JUDGEDAEMONS: 3 # judging in parallel; the runner has 4 CPUs
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install DOMjudge
         run: .github/jobs/baseinstall.sh all
+      - name: Restore the judging chroot
+        id: chroot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /chroot/domjudge
+          # The chroot only depends on the scripts that make it and on the CI image.
+          key: integration-chroot-${{ hashFiles('misc-tools/dj_make_chroot.in', 'misc-tools/dj_run_chroot.in') }}-3ab6e6f14b2b
       - name: Create the judging chroot
+        if: ${{ steps.chroot.outputs.cache-hit != 'true' }}
         run: sudo misc-tools/dj_make_chroot -a amd64
       - name: Check nginx
         run: curl -v https://localhost/domjudge/
@@ -313,10 +335,17 @@ jobs:
         run: |
           sudo cp /opt/domjudge/judgehost/etc/sudoers-domjudge /etc/sudoers.d/
           sudo chmod 400 /etc/sudoers.d/sudoers-domjudge
-          sudo userdel -f -r domjudge-run-0 || true
-          sudo useradd -d /nonexistent -g nogroup -s /bin/false -u 2222 domjudge-run-0
-      - name: Start the judgedaemon
-        run: sudo -u domjudge sh -c 'cd /opt/domjudge/judgehost/ && nohup bin/judgedaemon -n 0 &'
+          # One run user per judgedaemon.
+          for i in $(seq 0 $((JUDGEDAEMONS - 1))); do
+            sudo userdel -f -r domjudge-run-$i 2>/dev/null || true
+            sudo useradd -d /nonexistent -g nogroup -s /bin/false -u $((2222 + i)) domjudge-run-$i
+          done
+      - name: Start the judgedaemons
+        # Each one is bound to its own CPU (-n).
+        run: |
+          for i in $(seq 0 $((JUDGEDAEMONS - 1))); do
+            sudo -u domjudge sh -c "cd /opt/domjudge/judgehost/ && nohup bin/judgedaemon -n $i > /tmp/judgedaemon-$i.out 2>&1 &"
+          done
       - name: Import the Kattis example problems
         run: |
           cd /tmp
@@ -331,10 +360,16 @@ jobs:
           done
       - name: Wait until every submission is judged
         run: |
-          tail -f /opt/domjudge/judgehost/log/judge*-0.log | while read line; do
-            echo "$line"
-            grep "No submissions in queue" /opt/domjudge/judgehost/log/judge*-0.log && break
+          api='http://localhost/domjudge/api/v4/contests/demo'
+          while true; do
+            total=$(curl -fsS -u admin:password "$api/submissions?strict=false" | jq length)
+            judged=$(curl -fsS -u admin:password "$api/judgements?strict=false" \
+              | jq '[.[] | select(.valid != false and .judgement_type_id != null) | .submission_id] | unique | length')
+            echo "$(date +%T) judged $judged of $total submissions"
+            [ "$total" -gt 0 ] && [ "$judged" -ge "$total" ] && break
+            sleep 15
           done
+          tail -n 5 /opt/domjudge/judgehost/log/judge*.log
       - name: Verify the judging results
         shell: bash
         run: |
@@ -475,6 +510,7 @@ jobs:
 
   codeql:
     name: CodeQL (${{ matrix.language }})
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
     container:
       image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
