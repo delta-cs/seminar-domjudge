@@ -29,12 +29,7 @@ class AbstractExternalIdEntityType extends AbstractType
             'required' => false,
             'empty_data' => '',
             'constraints' => [
-                new Regex(
-                    [
-                        'pattern' => DOMJudgeService::EXTERNAL_IDENTIFIER_REGEX,
-                        'message' => 'Only letters, numbers, dashes, underscores and dots are allowed.',
-                    ]
-                ),
+                new Regex(pattern: DOMJudgeService::EXTERNAL_IDENTIFIER_REGEX, message: 'Only letters, numbers, dashes, underscores and dots are allowed.'),
             ]
         ]);
     }
