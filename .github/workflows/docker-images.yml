@@ -24,8 +24,12 @@ on:
         description: 'Build seminar-domjudge-contributor (the development image)'
         type: boolean
         default: false
+      ci:
+        description: 'Build seminar-ci (the image the CI jobs run in)'
+        type: boolean
+        default: false
       latest:
-        description: 'Also move the latest tag'
+        description: 'Also move the latest tag (after the judging test passed)'
         type: boolean
         default: false
       rebuild_chroot:
@@ -44,12 +48,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [domserver, judgehost, contributor]
+        image: [domserver, judgehost, contributor, ci]
         # Leave out the images that were not ticked.
         exclude:
           - image: ${{ !inputs.domserver && 'domserver' || '' }}
           - image: ${{ !inputs.judgehost && 'judgehost' || '' }}
           - image: ${{ !inputs.contributor && 'contributor' || '' }}
+          - image: ${{ !inputs.ci && 'ci' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,13 +76,63 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build, test and push
         # --cache: BuildKit with a build cache in the registry (<image>:buildcache).
-        # An image is only pushed after its smoke test passed.
+        # An image is only pushed after its smoke test passed; latest only moves at the end.
         env:
           VERSION: ${{ inputs.version }}
         run: >-
           docker/build.sh --cache --test --push
           --registry ghcr.io/delta-cs
           --images ${{ matrix.image }}
-          ${{ inputs.latest && '--latest' || '' }}
           ${{ inputs.rebuild_chroot && '--rebuild-chroot' || '' }}
           "$VERSION"
+
+  judging:
+    # The domserver and the judgehost together: a submission in every language must be judged
+    # correct, through the judgedaemon and runguard, in the judging chroot.
+    name: Judging test
+    needs: image
+    if: ${{ inputs.domserver && inputs.judgehost }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Judge a submission in every language
+        env:
+          VERSION: ${{ inputs.version }}
+        run: docker/test/judging.sh "ghcr.io/delta-cs/seminar-domserver:$VERSION" "ghcr.io/delta-cs/seminar-judgehost:$VERSION"
+
+  latest:
+    name: Move latest
+    needs: [image, judging]
+    if: ${{ !cancelled() && inputs.latest && needs.image.result == 'success' && needs.judging.result != 'failure' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          version: v0.39.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tag the new version as latest
+        # In the registry, without pulling or rebuilding anything.
+        env:
+          VERSION: ${{ inputs.version }}
+          IMAGES: >-
+            ${{ inputs.domserver && 'seminar-domserver' || '' }}
+            ${{ inputs.judgehost && 'seminar-judgehost' || '' }}
+            ${{ inputs.contributor && 'seminar-domjudge-contributor' || '' }}
+            ${{ inputs.ci && 'seminar-ci' || '' }}
+        run: |
+          for image in $IMAGES; do
+            docker buildx imagetools create -t "ghcr.io/delta-cs/$image:latest" "ghcr.io/delta-cs/$image:$VERSION"
+          done
