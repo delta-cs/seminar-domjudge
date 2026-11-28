@@ -9,6 +9,9 @@ framework:
     serializer:
         enabled: true
         name_converter: serializer.name_converter.camel_case_to_snake_case
+    # Symfony 8 default; not setting it is deprecated since 7.3.
+    property_info:
+        with_constructor_extractor: true
 
     # Enables session support. Note that the session will ONLY be started if you read or write from it.
     # Remove or comment this section to explicitly disable session support.
