@@ -37,7 +37,6 @@ services:
         exclude:
             - '../src/DependencyInjection'
             - '../src/Entity'
-            - '../src/Migrations'
             - '../src/Kernel.php'
 
     App\EventSubscriber\ContestIdSubscriber:
