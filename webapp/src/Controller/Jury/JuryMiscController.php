@@ -267,7 +267,7 @@ class JuryMiscController extends BaseController
 
         $verifier = 'auto-verifier';
 
-        $verifyMultiple = (bool)$request->get('verify_multiple', false);
+        $verifyMultiple = $request->request->getBoolean('verify_multiple') || $request->query->getBoolean('verify_multiple');
 
         $contest = $this->dj->getCurrentContest();
         if ($contest) {
