@@ -4,13 +4,12 @@
 #   docker/test/judging.sh <domserver image> <judgehost image>
 #
 # Starts MySQL, the domserver and one judgehost (run like docker/deployment/compose.yml.template:
-# not privileged, CAP_SYS_ADMIN, the host's cgroups read-only), sets the languages up as the
+# not privileged, CAP_SYS_ADMIN, the host's cgroup tree writable with cgroupns=host), sets the languages up as the
 # seminar uses them in production (languages/ holds production's run scripts where they differ
 # from DOMjudge's defaults), submits a "Hello world!" in every language and checks that each
 # one is judged correct by the judgedaemon, through runguard, in the judging chroot.
 #
-# JUDGEHOST_OPTS replaces the judgehost's docker run options, e.g. on a cgroup v1 host, where the
-# read-only cgroup mount of production cannot work:
+# JUDGEHOST_OPTS replaces the judgehost's docker run options, e.g. to try other cgroup setups:
 #   JUDGEHOST_OPTS="--privileged -v /sys/fs/cgroup:/sys/fs/cgroup" docker/test/judging.sh ...
 
 set -euo pipefail
@@ -101,7 +100,7 @@ api -o /dev/null -F "json=@/tmp/judging/languages.json" "$API/languages"
 echo "[..] Starting the judgehost"
 # shellcheck disable=SC2086 # the options are split on purpose
 docker run -d --name "$N-judgehost" --network "$N" --hostname judgehost-test \
-	${JUDGEHOST_OPTS:---security-opt apparmor=unconfined --cap-add CAP_SYS_ADMIN -v /sys/fs/cgroup:/sys/fs/cgroup:ro} \
+	${JUDGEHOST_OPTS:---security-opt apparmor=unconfined --cap-add CAP_SYS_ADMIN --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup} \
 	-e DOMSERVER_BASEURL=http://domserver/ -e JUDGEDAEMON_PASSWORD="$JUDGEHOST_PASSWORD" -e DAEMON_ID=1 \
 	"$JUDGEHOST" >/dev/null
 

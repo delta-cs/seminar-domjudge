@@ -6,8 +6,12 @@ services:
       - apparmor:unconfined
     cap_add:
       - CAP_SYS_ADMIN
+    # DOMjudge 9 creates its cgroups itself, also on cgroup v2: the host's cgroup tree must be
+    # writable and the container must see it as it is (cgroup: host). The old read-only mount
+    # only worked for DOMjudge 8 on cgroup v1 hosts.
+    cgroup: host
     volumes:
-      - /sys/fs/cgroup:/sys/fs/cgroup:ro
+      - /sys/fs/cgroup:/sys/fs/cgroup
     environment: &judgehost-environment
       CONTAINER_TIMEZONE: 'Europe/Prague'
       JUDGEDAEMON_PASSWORD: '<judgedaemonpw>'

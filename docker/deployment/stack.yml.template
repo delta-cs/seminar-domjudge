@@ -23,7 +23,7 @@ services:
 
   database:
     image: mysql:8.4.13
-    command: --max-connections=1000 --sql_mode="" --innodb-log-file-size=1G --max-allowed-packet=256M
+    command: --max-connections=1000 --sql_mode="" --innodb-redo-log-capacity=2G --max-allowed-packet=256M
     cap_add:
       - SYS_NICE
     volumes:
