@@ -4,10 +4,16 @@
 ARG CHROOT_IMAGE=scratch
 FROM ${CHROOT_IMAGE} AS chroot
 
-FROM ubuntu:noble-20261024.1@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852 AS judgehost-build
+FROM ubuntu:resolute-20261105.1@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS judgehost-build
 LABEL org.opencontainers.image.authors="DOMjudge team <team@domjudge.org>"
 
 ENV DEBIAN_FRONTEND=noninteractive
+
+# GNU coreutils instead of Ubuntu 26.04's default Rust rewrite (uutils): the scripts expect
+# GNU behaviour. The switch replaces an essential package, so it is a step of its own.
+RUN apt-get update \
+	&& apt-get install -y --allow-remove-essential coreutils-from-gnu coreutils-from-uutils- \
+	&& rm -rf /var/lib/apt/lists/*
 
 # Set up user
 RUN useradd -m domjudge
@@ -20,7 +26,7 @@ RUN apt-get update \
 	php-cli php-zip lsb-release debootstrap \
 	php-gd php-curl php-mysql php-json \
 	php-gmp php-xml php-mbstring composer \
-	sudo bsdmainutils ntp libcgroup-dev procps \
+	sudo bsdmainutils libcgroup-dev procps \
 	libcurl4-gnutls-dev libjsoncpp-dev libmagic-dev \
 	ca-certificates \
 	&& rm -rf /var/lib/apt/lists/*
@@ -37,7 +43,7 @@ RUN /domjudge-src/build.sh
 # (dj_make_chroot needs /proc, which "docker build" cannot mount).
 COPY judgehost/chroot.sh /scripts/chroot.sh
 
-FROM ubuntu:noble-20261024.1@sha256:fe81560990fae86dc4743202b2cb4d3df98d0bcf949173cecef15ce1127ef852
+FROM ubuntu:resolute-20261105.1@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db
 LABEL org.opencontainers.image.authors="DOMjudge team <team@domjudge.org>"
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -49,6 +55,12 @@ ENV DEBIAN_FRONTEND=noninteractive \
 	DOMJUDGE_CREATE_WRITABLE_TEMP_DIR=0 \
 	RUN_USER_UID_GID=62860
 
+# GNU coreutils instead of Ubuntu 26.04's default Rust rewrite (uutils): the scripts expect
+# GNU behaviour. The switch replaces an essential package, so it is a step of its own.
+RUN apt-get update \
+	&& apt-get install -y --allow-remove-essential coreutils-from-gnu coreutils-from-uutils- \
+	&& rm -rf /var/lib/apt/lists/*
+
 # Set up user
 RUN useradd -m domjudge
 
@@ -56,7 +68,7 @@ RUN useradd -m domjudge
 RUN apt-get update \
 	&& apt-get install --no-install-recommends --no-install-suggests -y \
 	dumb-init pkg-config \
-	acl lsof zip unzip supervisor sudo procps libcgroup2 \
+	acl lsof zip unzip supervisor sudo procps libcgroup3 \
 	php-cli php-zip php-gd php-curl php-mysql php-json \
 	php-gmp php-xml php-mbstring python3 \
 	gcc g++ default-jre-headless default-jdk-headless ghc fp-compiler \
