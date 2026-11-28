@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC2155 # production's script, kept as it is
 
 # Go compile wrapper-script for 'compile.sh'.
 
