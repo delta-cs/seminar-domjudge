@@ -28,3 +28,5 @@ composer*
 ./doc/logos
 ./m4
 ./webapp/tests/Unit/Fixtures
+*.cs.html.twig
+*.cs.yaml
