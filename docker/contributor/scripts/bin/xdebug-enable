@@ -1,0 +1,3 @@
+#!/bin/bash
+sudo phpenmod xdebug
+sudo supervisorctl restart php
