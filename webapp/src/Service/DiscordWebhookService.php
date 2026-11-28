@@ -76,6 +76,5 @@ class DiscordWebhookService
             $this->logger->error("Discord webhook error: " . curl_error($ch));
         }
         
-        curl_close($ch);
     }
 }

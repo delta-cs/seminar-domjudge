@@ -83,7 +83,6 @@ function close_curl_handles(): void
     global $endpoints;
     foreach ($endpoints as $id => $endpoint) {
         if (! empty($endpoint['ch'])) {
-            curl_close($endpoint['ch']);
             unset($endpoints[$id]['ch']);
         }
     }
