@@ -25,7 +25,7 @@ class TestcaseGroupType extends AbstractExternalIdEntityType
     {
         $builder->add('name', TextType::class);
         $builder->add('points_percentage', NumberType::class, ['help' => 'between 0 and 1', 'constraints' => [
-            new Range(['min' => 0, 'max' => 1]),
+            new Range(min: 0, max: 1),
         ]]);
 
         $builder->add('save', SubmitType::class);
