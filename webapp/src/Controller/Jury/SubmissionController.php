@@ -322,13 +322,13 @@ class SubmissionController extends BaseController
 
         $claimWarning = null;
 
-        if ($request->get('claim') || $request->get('unclaim')) {
+        if ($this->requestFlag($request, 'claim') || $this->requestFlag($request, 'unclaim')) {
             if ($response = $this->processClaim($selectedJudging, $request, $claimWarning)) {
                 return $response;
             }
         }
 
-        if ($request->get('claimdiff') || $request->get('unclaimdiff')) {
+        if ($this->requestFlag($request, 'claimdiff') || $this->requestFlag($request, 'unclaimdiff')) {
             $externalJudgement = $submission->getExternalJudgements()->first();
             if ($response = $this->processClaim($externalJudgement, $request, $claimWarning)) {
                 return $response;
@@ -1275,13 +1275,22 @@ class SubmissionController extends BaseController
         return $result;
     }
 
+    /**
+     * Whether the query or the POST data has a truthy value for $name; what
+     * Request::get() (deprecated since Symfony 7.4) used to check here.
+     */
+    private function requestFlag(Request $request, string $name): bool
+    {
+        return (bool)($request->query->get($name) ?? $request->request->get($name));
+    }
+
     protected function processClaim(
         Judging|ExternalJudgement|null $judging,
         Request $request,
         ?string &$claimWarning
     ): ?RedirectResponse {
         $user   = $this->dj->getUser();
-        $action = ($request->get('claim') || $request->get('claimdiff')) ? 'claim' : 'unclaim';
+        $action = ($this->requestFlag($request, 'claim') || $this->requestFlag($request, 'claimdiff')) ? 'claim' : 'unclaim';
 
         $type = ($judging instanceof ExternalJudgement) ?'shadow difference' : 'submission';
 
