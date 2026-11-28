@@ -5,16 +5,18 @@
 #
 #   <version>              image tag, e.g. 0.6.0 (the contributor image is tagged with it too)
 #   --ref <git ref>        commit, branch or tag to build (default: HEAD); uncommitted changes are never included
-#   --images "<list>"      images to build, from: domserver judgehost contributor (default: domserver judgehost)
+#   --images "<list>"      images to build, from: domserver judgehost contributor ci (default: domserver judgehost)
 #   --registry <prefix>    image name prefix (default: ghcr.io/delta-cs)
-#   --test                 smoke-test each image after building it (and before pushing it)
+#   --test                 smoke-test each image after building it (and before pushing it); with both
+#                          domserver and judgehost, also judge a submission in every language (test/judging.sh)
 #   --push                 push the images after building (and testing)
 #   --latest               also tag (and with --push, push) them as latest
 #   --cache                build with docker buildx and a registry build cache (<image>:buildcache);
 #                          needs a docker-container builder and a registry login (used by GitHub Actions)
 #   --rebuild-chroot       build the judging chroot even if an image of it already exists
 #
-# Images: <registry>/seminar-domserver, <registry>/seminar-judgehost, <registry>/seminar-domjudge-contributor.
+# Images: <registry>/seminar-domserver, <registry>/seminar-judgehost, <registry>/seminar-domjudge-contributor,
+# <registry>/seminar-ci (the image the CI jobs run in).
 #
 # The judging chroot is its own image, <registry>/seminar-judgehost-chroot:<hash>, where the hash
 # covers everything that goes into it (dj_make_chroot, judgehost/chroot.sh, the build stage).
@@ -48,7 +50,7 @@ while [ "$#" -gt 0 ]; do
 		--latest) LATEST=1; shift ;;
 		--cache) CACHE=1; shift ;;
 		--rebuild-chroot) REBUILD_CHROOT=1; shift ;;
-		-h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		-*) echo "Unknown option $1" >&2; exit 1 ;;
 		*) VERSION="$1"; shift ;;
 	esac
@@ -71,7 +73,7 @@ LABELS=(
 BUILT=()
 BUILDER=seminar-judgehost-build-$$
 
-# shellcheck disable=SC2317 # called by the trap
+# shellcheck disable=SC2317,SC2329 # called by the trap
 cleanup() {
 	rm -f "$DOCKER_DIR/domjudge.tar.gz"
 	docker rm -f "$BUILDER" >/dev/null 2>&1 || true
@@ -95,7 +97,7 @@ test_domserver() {
 	trap "docker rm -f $net-db $net-domserver >/dev/null 2>&1; docker network rm $net >/dev/null 2>&1; cleanup" EXIT
 	docker network create "$net" >/dev/null
 	docker run -d --name "$net-db" --network "$net" -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=domjudge \
-		-e MYSQL_USER=domjudge -e MYSQL_PASSWORD=domjudge mysql:8.0.34 --max-connections=1000 >/dev/null
+		-e MYSQL_USER=domjudge -e MYSQL_PASSWORD=domjudge mysql:8.4.13 --max-connections=1000 >/dev/null
 	docker run -d --name "$net-domserver" --network "$net" -e MYSQL_HOST="$net-db" \
 		-e MYSQL_ROOT_PASSWORD=root -e MYSQL_PASSWORD=domjudge "$image:$VERSION" >/dev/null
 	local status=starting
@@ -125,7 +127,10 @@ test_judgehost() {
 		chroot /chroot/domjudge gcc --version | head -1
 		chroot /chroot/domjudge python3 --version
 		chroot /chroot/domjudge dotnet --list-sdks
-		chroot /chroot/domjudge tsc -v
+		# No /proc in this bare chroot (judging mounts one), which tsc 7 and Java need: versions from files.
+		grep -m1 version /chroot/domjudge/usr/local/lib/node_modules/typescript/package.json
+		chroot /chroot/domjudge node --version
+		chroot /chroot/domjudge rustc --version
 		test -x /opt/domjudge/judgehost/bin/judgedaemon'
 }
 
@@ -232,9 +237,17 @@ for image in $IMAGES; do
 		contributor)
 			build_image domjudge-contributor contributor/Dockerfile contributor
 			;;
+		ci)
+			build_image ci ci/Dockerfile ci
+			;;
 		*) echo "Unknown image '$image'" >&2; exit 1 ;;
 	esac
 done
+
+if [ "$TEST" = 1 ] && [[ " $IMAGES " == *" domserver "* ]] && [[ " $IMAGES " == *" judgehost "* ]]; then
+	section "Judging a submission in every language"
+	test/judging.sh "$REGISTRY/seminar-domserver:$VERSION" "$REGISTRY/seminar-judgehost:$VERSION"
+fi
 
 [ -n "${GITHUB_ACTIONS-}" ] && echo "::endgroup::"
 

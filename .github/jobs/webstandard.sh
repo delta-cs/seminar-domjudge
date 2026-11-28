@@ -117,8 +117,14 @@ if [ "$TEST" = "w3cval" ]; then
 
     section_start "Install testsuite"
     cd "$DIR"
-    wget https://github.com/validator/validator/releases/latest/download/vnu.linux.zip
-    unzip -q vnu.linux.zip
+    if [ -f /opt/vnu/vnu.jar ]; then
+        # The pinned validator of the CI image (docker/ci/Dockerfile).
+        VNU="java -jar /opt/vnu/vnu.jar"
+    else
+        wget https://github.com/validator/validator/releases/latest/download/vnu.linux.zip
+        unzip -q vnu.linux.zip
+        VNU="$DIR/vnu-runtime-image/bin/vnu"
+    fi
     section_end
 
     FLTR='--filterpattern .*autocomplete.*|.*role=tab.*|.*descendant.*|.*Stray.*|.*attribute.*|.*Forbidden.*|.*stream.*|.*obsolete.*|.*computed.*'
@@ -126,9 +132,9 @@ if [ "$TEST" = "w3cval" ]; then
     do
         section_start "Analyse with $typ"
         # shellcheck disable=SC2086
-        "$DIR"/vnu-runtime-image/bin/vnu --errors-only --exit-zero-always --skip-non-$typ --format json $FLTR "$URL" 2> result.json
+        $VNU --errors-only --exit-zero-always --skip-non-$typ --format json $FLTR "$URL" 2> result.json
         # shellcheck disable=SC2086
-        NEWFOUNDERRORS=$("$DIR"/vnu-runtime-image/bin/vnu --errors-only --exit-zero-always --skip-non-$typ --format gnu $FLTR "$URL" 2>&1 | wc -l)
+        NEWFOUNDERRORS=$($VNU --errors-only --exit-zero-always --skip-non-$typ --format gnu $FLTR "$URL" 2>&1 | wc -l)
         FOUNDERR=$((NEWFOUNDERRORS+FOUNDERR))
         python3 -m "json.tool" < result.json > "$ARTIFACTS/w3c$typ$URL.json"
         trace_off; python3 .github/jobs/jsontogha.py "$ARTIFACTS/w3c$typ$URL.json"; trace_on
