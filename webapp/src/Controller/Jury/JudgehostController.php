@@ -383,7 +383,7 @@ class JudgehostController extends BaseController
             ->from(Judgehost::class, 'j')
             ->select('j')
             ->orderBy('j.hostname');
-        $includeHidden = $request->get('include_hidden', true);
+        $includeHidden = $request->query->getBoolean('include_hidden', true);
         if (!$includeHidden) {
             $querybuilder->andWhere('j.hidden = 0');
         }
