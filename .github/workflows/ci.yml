@@ -117,11 +117,11 @@ jobs:
           fetch-depth: 0 # the code style check compares with the base commit
       - name: No leftover dump() calls
         run: .github/jobs/detect_dump.sh
-      - name: Compatibility with PHP 8.1 to 8.5
+      - name: Compatibility with PHP 8.2 to 8.5
         if: ${{ !cancelled() }}
         run: >-
           /vendor/bin/phpcs -s -p --colors --standard=PHPCompatibility --extensions=php
-          --runtime-set testVersion 8.1-8.5
+          --runtime-set testVersion 8.2-8.5
           lib/lib.*.php etc judge webapp/src webapp/tests webapp/public webapp/config
       - name: Code style of the changed PHP files (report only)
         if: ${{ !cancelled() }}
