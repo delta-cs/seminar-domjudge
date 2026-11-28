@@ -124,6 +124,32 @@ The database is MySQL 8.4 LTS (`mysql:8.4.13`). Upgrading an existing 8.0 databa
 MySQL itself on the first start of 8.4 with the same data volume; take a backup (`mysqldump`)
 before, and try it on a copy first.
 
+### Upgrading production from DOMjudge 8.3 (images 0.5.x)
+
+Tested on a copy of the production database (27 November 2026):
+
+1. Back the database up (`mysqldump`).
+2. Stop the domserver. Shut MySQL 8.0 down cleanly, slowly for a major upgrade:
+   `SET GLOBAL innodb_fast_shutdown = 0;`, then stop the container.
+3. Deploy the stack with the new images. MySQL 8.4 upgrades the data directory on its first
+   start (about a minute); the domserver then runs the DOMjudge 9 migrations (about 3 minutes;
+   it reports healthy after about 5). Doctrine warns about two migrations of the old 8.3 branch
+   that no longer exist; that is expected.
+4. Deploy the judgehosts with the new `compose.yml`: they need the host's cgroup tree writable
+   and `cgroup: host` (DOMjudge 9 also supports cgroup v2). Keep the same `JUDGEDAEMON_PASSWORD`:
+   it must match the judgehost user's password in the database.
+5. Problems with their own run script that write files for the program (`./..$PATH` in
+   "Rozbalovač" and "Adresářový strom"): DOMjudge 9 puts the program's root one directory
+   higher, so these scripts need `./../..$PATH` (Jury → Executables → edit). DOMjudge 9 also
+   gives each test case a clean directory, so rejudging such old submissions can give other
+   results than in 2024.
+
+What changes for the students with the new languages (re-judged sample of 162 production
+submissions, 90% identical): GCC 15 no longer includes headers like `<cstdint>` and `<vector>`
+indirectly, so C++ that forgot an `#include` no longer compiles; Java 25 has the newer APIs
+(e.g. `List.getFirst()`); Node.js 26 runs ES modules; Lua's compile check works again (the old
+chroot had no `luac`).
+
 If the packages on ghcr.io are private, log in on the servers first with
 `docker login ghcr.io` (a token with `read:packages`), or make the packages public in the
 organisation's package settings.
