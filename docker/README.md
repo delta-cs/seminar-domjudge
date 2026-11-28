@@ -8,6 +8,9 @@ Container Registry:
 | `ghcr.io/delta-cs/seminar-domserver` | the web interface and API (nginx, PHP-FPM) |
 | `ghcr.io/delta-cs/seminar-judgehost` | the judge daemon with the judging chroot and all the seminar's languages |
 | `ghcr.io/delta-cs/seminar-domjudge-contributor` | the development image `docker-compose.yml` uses |
+| `ghcr.io/delta-cs/seminar-ci` | the image the CI jobs run in: the same Ubuntu and PHP as production, with the build and test tools |
+
+All of them are based on Ubuntu 26.04 LTS, with PHP 8.5 from Ubuntu.
 
 They used to be built in the separate `delta-cs/seminar-domjudge-packaging` repository and
 pushed to Docker Hub as `deltacs/seminar-*`. The runtime behaviour is unchanged: the same
@@ -28,6 +31,12 @@ Actions → **Docker images** → **Run workflow**:
 
 Each ticked image is built, smoke-tested (`build.sh --test`: the domserver must start against
 MySQL and answer the API, the judgehost chroot must contain every language) and only then pushed.
+When the domserver and the judgehost are both built, the **Judging test** job then runs them
+together (`test/judging.sh`): a "Hello world!" in every language the students can submit, plus
+Kotlin, must be judged correct by the judgedaemon, through runguard, in the judging chroot. The
+languages are set up as in production; `test/languages/` holds production's run scripts where
+they differ from DOMjudge's defaults (Go, C++17, Python on PyPy, JavaScript). `latest` only moves
+after that test passed.
 
 ### Caching
 
@@ -83,13 +92,22 @@ buildx builder).
 Everything that would otherwise float is pinned:
 
 - the Ubuntu base image, by dated tag and digest
-  (`ubuntu:noble-20261024.1@sha256:…`) in every Dockerfile
-- the .NET SDK, Kotlin and TypeScript versions at the top of `judgehost/chroot.sh`
+  (`ubuntu:resolute-20261105.1@sha256:…`) in every Dockerfile
+- the .NET SDK, Kotlin, Node.js and TypeScript versions at the top of `judgehost/chroot.sh`
+- the tools of the CI image (pa11y, the HTML validator, PHP_CodeSniffer, PHPCompatibility)
 - the GitHub Actions, by commit, and the buildx and BuildKit versions in the workflow
 
 Ubuntu packages come from the archive at build time, as before. To update the base image,
-pick a newer `noble-YYYYMMDD` tag from Docker Hub and replace the tag and digest in all four
-`FROM` lines.
+pick a newer `resolute-YYYYMMDD` tag from Docker Hub and replace the tag and digest in all
+five `FROM` lines.
+
+Ubuntu 26.04 specifics the images deal with:
+
+- Its coreutils are the Rust rewrite (uutils) by default; every image and the judging chroot
+  switch back to GNU coreutils, which the judging scripts were written against.
+- Its MariaDB client verifies the database's TLS certificate, which a MySQL container only
+  has self-signed; the images turn the verification off (the database is only reached over
+  the private Docker network). `mariadb-client-compat` keeps the `mysql*` command names.
 
 ## Deploying
 
@@ -101,6 +119,10 @@ docker context create <name> --docker "host=ssh://<user>@<host>:<port>"
 docker --context <name> stack deploy --compose-file stack.yml --prune --with-registry-auth pardubicky-hacker
 docker --context <name> compose --file compose.yml --project-name pardubicky-hacker up --detach --remove-orphans
 ```
+
+The database is MySQL 8.4 LTS (`mysql:8.4.13`). Upgrading an existing 8.0 database is done by
+MySQL itself on the first start of 8.4 with the same data volume; take a backup (`mysqldump`)
+before, and try it on a copy first.
 
 If the packages on ghcr.io are private, log in on the servers first with
 `docker login ghcr.io` (a token with `read:packages`), or make the packages public in the

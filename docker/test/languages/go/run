@@ -1,0 +1,16 @@
+#!/bin/sh
+
+# Go compile wrapper-script for 'compile.sh'.
+
+DEST="$1" ; shift
+MEMLIMIT="$1" ; shift
+
+export GOCACHE="$(pwd)/.gocache"
+export GOTMPDIR="$(pwd)/.gotmp"
+export HOME="$(pwd)/.home"
+
+mkdir -p "$GOCACHE" "$GOTMPDIR" "$HOME"
+
+go build -o "$DEST" "$@"
+
+exit $?
