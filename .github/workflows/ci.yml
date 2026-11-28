@@ -1,89 +1,536 @@
 name: CI
+
+# All the checks and tests, in one workflow. It runs on pull requests and on pushes to the
+# version branches (e.g. 9.0.2), which the fork merges into directly. The Docker images are
+# built separately and by hand (docker-images.yml).
+#
+# The long jobs only run when a change touches what they test (see "Detect changes"); the
+# last job, "All checks passed", sums everything up.
+#
+# Most jobs run in domjudge/gitlabci, the image with every build and test dependency that
+# upstream DOMjudge uses too, pinned by digest.
+
 on:
-  merge_group:
-  # This fork merges straight into its version branches (e.g. 9.0.2), so also
-  # check what lands there, not only pull requests.
+  pull_request:
   push:
     branches:
       - '[0-9]+.[0-9]+.[0-9]+'
-  pull_request:
-    branches:
-      - main
-      - '[0-9]+.[0-9]+'
-      - '[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   changes:
-    uses: ./.github/workflows/changes.yml
+    name: Detect changes
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       pull-requests: read
+    outputs:
+      autoconf: ${{ steps.filter.outputs.autoconf }}
+      chroot: ${{ steps.filter.outputs.chroot }}
+      judge: ${{ steps.filter.outputs.judge }}
+      phpstan: ${{ steps.filter.outputs.phpstan }}
+      webapp: ${{ steps.filter.outputs.webapp }}
+      code: ${{ steps.filter.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Match the changed files against the filters
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          # Keep the lists generous: a job that runs needlessly costs minutes, a job that is
+          # skipped wrongly lets a regression through. A change to the CI runs everything.
+          filters: |
+            ci: &ci
+              - '.github/**'
+            build: &build
+              - 'configure.ac'
+              - 'bootstrap'
+              - 'config.guess'
+              - 'config.sub'
+              - 'install-sh'
+              - 'm4/**'
+              - 'paths.mk.in'
+              - 'Makefile.global'
+              - '**/Makefile'
+              - 'etc/**'
+              - 'lib/**'
+            judge: &judge
+              - *ci
+              - *build
+              - 'judge/**'
+              - 'misc-tools/**'
+              - 'sql/files/**'
+            chroot:
+              - *ci
+              - *build
+              - 'misc-tools/**'
+              - 'submit/**'
+            autoconf:
+              - *judge
+              - 'submit/**'
+              - 'webapp/Makefile'
+              - 'webapp/composer.json'
+              - 'webapp/composer.lock'
+            phpstan:
+              - *ci
+              - 'etc/**'
+              - 'judge/**'
+              - 'lib/**'
+              - 'webapp/**'
+            webapp: &webapp
+              - *ci
+              - *build
+              - 'webapp/**'
+              - 'sql/**'
+              - 'submit/**'
+              - 'misc-tools/**'
+              - 'example_problems/**'
+              - 'example_scoring_problems/**'
+              - 'doc/examples/**'
+            code:
+              - *judge
+              - *webapp
+              - 'misc-tests/**'
 
-  autoconf:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.autoconf != 'false' }}
-    uses: ./.github/workflows/autoconf-check.yml
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    container:
+      image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
+    # Every check runs, also after an earlier one failed, so one run reports all problems.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the code style check compares with the base commit
+      - name: No leftover dump() calls
+        run: .github/jobs/detect_dump.sh
+      - name: Compatibility with PHP 8.1 to 8.4
+        if: ${{ !cancelled() }}
+        run: >-
+          /vendor/bin/phpcs -s -p --colors --standard=PHPCompatibility --extensions=php
+          --runtime-set testVersion 8.1-8.4
+          lib/lib.*.php etc judge webapp/src webapp/tests webapp/public webapp/config
+      - name: Code style of the changed PHP files (report only)
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "No base commit to compare with."; exit 0; fi
+          git diff --name-only --diff-filter=d -z "$BASE" HEAD -- '*.php' > /tmp/changed
+          if [ ! -s /tmp/changed ]; then echo "No PHP files changed."; exit 0; fi
+          xargs -0 /vendor/bin/phpcs --standard=.github/jobs/data/phpruleset.xml --report=full --report-checkstyle=/tmp/phpcs.xml < /tmp/changed || true
+          # One annotation per finding; the step never fails on them.
+          php -r '
+            foreach (simplexml_load_file("/tmp/phpcs.xml")->file as $f) {
+              $path = substr((string)$f["name"], strlen(getcwd()) + 1);
+              foreach ($f->error as $e) {
+                $level = (string)$e["severity"] === "error" ? "error" : "warning";
+                $message = str_replace(["%", "\r", "\n"], ["%25", "%0D", "%0A"], (string)$e["message"]);
+                printf("::%s file=%s,line=%d,col=%d::%s\n", $level, $path, $e["line"], $e["column"], $message);
+              }
+            }'
+      - name: Python code style
+        if: ${{ !cancelled() }}
+        run: |
+          curl -fsSL -o /tmp/pycodestyle.py https://raw.githubusercontent.com/PyCQA/pycodestyle/2.12.1/pycodestyle.py
+          python3 /tmp/pycodestyle.py --exclude='./example_problems/,./doc/,./gitlab/,./webapp/vendor/' \
+            --max-line-length 120 --show-pep8 --show-source .
+      - name: Spelling
+        if: ${{ !cancelled() }}
+        run: |
+          # Only the newest part of the ChangeLog: the old entries keep their spelling.
+          awk '1;/Version 7.2.1 - 6 May 2020/{exit}' ChangeLog > latest_Changelog
+          codespell --check-filenames \
+            --ignore-words .github/jobs/data/codespellignorewords.txt \
+            --skip "$(awk '{print $1}' .github/jobs/data/codespellignorefiles.txt | paste -s -d, -)"
 
-  autoconf-other-distros:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.autoconf != 'false' }}
-    uses: ./.github/workflows/autoconf-check-different-distro.yml
-
-  chroot:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.chroot != 'false' }}
-    uses: ./.github/workflows/chroot-checks.yml
-
-  database-upgrade:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.webapp != 'false' }}
-    uses: ./.github/workflows/database-upgrade.yml
-
-  integration:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
-    uses: ./.github/workflows/integration.yml
+      - name: Shell and PHP syntax, and the manual builds
+        # Last: it configures and builds the manual in the checkout.
+        if: ${{ !cancelled() }}
+        run: .github/jobs/syntax.sh
 
   phpstan:
+    name: PHPStan
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.phpstan != 'false' }}
-    uses: ./.github/workflows/phpstan.yml
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The runners' newest PHP misreads attribute flags with the locked PHPStan; use the
+      # newest PHP the tests cover.
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.4'
+          extensions: gd, intl, mysqli, pcntl, zip
+          tools: composer
+      - name: Install the composer dependencies
+        run: .github/jobs/composer_setup.sh
+      - name: Analyse
+        # Annotations on the pull request and, on failure, the readable table in the log.
+        run: |
+          webapp/vendor/bin/phpstan --version
+          webapp/vendor/bin/phpstan analyse --configuration=webapp/phpstan.dist.neon --no-progress --error-format=github \
+            || { webapp/vendor/bin/phpstan analyse --configuration=webapp/phpstan.dist.neon --no-progress; exit 1; }
 
-  runpipe:
+  tests:
+    name: Tests (PHP ${{ matrix.php }}, ${{ matrix.suite }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.webapp != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      checks: write        # the test results check
+      pull-requests: write # the test results comment
+    container:
+      image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
+    services: &database
+      sqlserver:
+        image: mariadb:11.8.10
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_USER: domjudge
+          MYSQL_PASSWORD: domjudge
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s --health-timeout=5s --health-retries=3
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.4']
+        suite: [Unit, E2E]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install DOMjudge
+        run: .github/jobs/baseinstall.sh unit install ${{ matrix.php }} test
+      - name: Run the tests
+        run: .github/jobs/unit-tests.sh ${{ matrix.php }} ${{ matrix.suite }}
+      - name: Publish the test results
+        if: ${{ !cancelled() }}
+        uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
+        with:
+          comment_mode: changes in failures
+          check_name: Test results (PHP ${{ matrix.php }}, ${{ matrix.suite }})
+          files: unit-tests-${{ matrix.php }}-${{ matrix.suite }}.xml
+      - name: Upload the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-tests-${{ matrix.php }}-${{ matrix.suite }}
+          path: |
+            /var/log/nginx
+            /opt/domjudge/domserver/webapp/var/log/*.log
+            /tmp/artifacts
+
+  web-standards:
+    name: Web standards (${{ matrix.role }}, ${{ matrix.test }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.webapp != 'false' }}
+    runs-on: ubuntu-24.04
+    container:
+      image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
+    services: *database
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { role: public, test: WCAG2AA }
+          - { role: public, test: w3cval }
+          - { role: admin, test: w3cval }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install DOMjudge
+        run: .github/jobs/baseinstall.sh ${{ matrix.role }}
+      - name: Check the pages (${{ matrix.test }})
+        run: .github/jobs/webstandard.sh ${{ matrix.test }} ${{ matrix.role }}
+      - name: Upload the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-web-standards-${{ matrix.role }}-${{ matrix.test }}
+          path: |
+            /tmp/artifacts
+            /var/log/nginx
+            /opt/domjudge/domserver/webapp/var/log/*.log
+
+  database-upgrade:
+    name: Database upgrade from 7.3.3
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.webapp != 'false' }}
+    runs-on: ubuntu-24.04
+    container:
+      image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
+    services: *database
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Import a DOMjudge 7.3.3 database
+        run: mysql -hsqlserver -uroot -proot < .github/jobs/data/dj733.sql
+      - name: Upgrade it
+        run: .github/jobs/baseinstall.sh default upgrade
+      - name: Set the initial admin password
+        run: echo "pass" > /opt/domjudge/domserver/etc/initial_admin_password.secret
+      - name: List the tables
+        run: mysql -hsqlserver -uroot -proot -e "SHOW TABLES FROM domjudge;"
+      - name: Check the admin pages
+        run: .github/jobs/webstandard.sh none admin
+
+  integration:
+    name: Integration (domserver + judgehost)
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
+      options: --privileged --cgroupns=host --init
+    services: *database
+    env:
+      CURLOPTS: --fail -sq -m 30 -b /tmp/cookiejar
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install DOMjudge
+        run: .github/jobs/baseinstall.sh all
+      - name: Create the judging chroot
+        run: sudo misc-tools/dj_make_chroot -a amd64
+      - name: Check nginx
+        run: curl -v https://localhost/domjudge/
+      - name: Configure the print command
+        run: |
+          curl --fail -u 'admin:password' 'http://localhost/domjudge/api/v4/config?strict=false' \
+            | jq '.print_command |= "cp [file] /tmp/dj-printfile"' \
+            | curl --fail -u 'admin:password' -X PUT -T - 'http://localhost/domjudge/api/v4/config?strict=false'
+      - name: Test the submit client
+        working-directory: submit
+        run: make check-full
+      - name: Set up the judgehost
+        run: |
+          sudo cp /opt/domjudge/judgehost/etc/sudoers-domjudge /etc/sudoers.d/
+          sudo chmod 400 /etc/sudoers.d/sudoers-domjudge
+          sudo userdel -f -r domjudge-run-0 || true
+          sudo useradd -d /nonexistent -g nogroup -s /bin/false -u 2222 domjudge-run-0
+      - name: Start the judgedaemon
+        run: sudo -u domjudge sh -c 'cd /opt/domjudge/judgehost/ && nohup bin/judgedaemon -n 0 &'
+      - name: Import the Kattis example problems
+        run: |
+          cd /tmp
+          git clone --depth=1 https://github.com/Kattis/problemtools.git
+          cd problemtools/examples
+          mv hello hello_kattis
+          # The Python 2 submission does not pass validation.
+          rm different/submissions/accepted/different_py2.py
+          for i in hello_kattis different guess; do
+            (cd "$i" && zip -r "../${i}.zip" -- *)
+            curl --fail -X POST -n -N -F zip=@${i}.zip http://localhost/domjudge/api/contests/demo/problems
+          done
+      - name: Wait until every submission is judged
+        run: |
+          tail -f /opt/domjudge/judgehost/log/judge*-0.log | while read line; do
+            echo "$line"
+            grep "No submissions in queue" /opt/domjudge/judgehost/log/judge*-0.log && break
+          done
+      - name: Verify the judging results
+        shell: bash
+        run: |
+          set -x
+          # Log in: the first request gets a session and the CSRF token.
+          CSRFTOKEN=$(curl $CURLOPTS -c /tmp/cookiejar "http://localhost/domjudge/login" | sed -n 's/.*_csrf_token.*value="\(.*\)".*/\1/p')
+          curl $CURLOPTS -c /tmp/cookiejar -F "_csrf_token=$CSRFTOKEN" -F "_username=admin" -F "_password=password" "http://localhost/domjudge/login"
+          # A general clarification, to see its event in the API check later.
+          curl $CURLOPTS -F "sendto=" -F "problem=1-" -F "bodytext=Testing" -F "submit=Send" \
+               "http://localhost/domjudge/jury/clarifications/send" -o /dev/null
+          curl $CURLOPTS "http://localhost/domjudge/jury/judging-verifier?verify_multiple=1" -o /dev/null
+          NUMNOTVERIFIED=$(curl $CURLOPTS "http://localhost/domjudge/jury/judging-verifier" | grep "submissions checked"     | sed -r 's/^.* ([0-9]+) submissions checked.*$/\1/')
+          NUMVERIFIED=$(   curl $CURLOPTS "http://localhost/domjudge/jury/judging-verifier" | grep "submissions not checked" | sed -r 's/^.* ([0-9]+) submissions not checked.*$/\1/')
+          NUMNOMAGIC=$(    curl $CURLOPTS "http://localhost/domjudge/jury/judging-verifier" | grep "without magic string"    | sed -r 's/^.* ([0-9]+) without magic string.*$/\1/')
+          NUMSUBS=$(curl $CURLOPTS http://localhost/domjudge/api/contests/demo/submissions | python3 -mjson.tool | grep -c '"id":')
+          # Expected: two submissions with an ambiguous outcome, one from the submit client
+          # (whose magic string is ignored), and every submission judged.
+          if [ $NUMNOTVERIFIED -ne 2 ] || [ $NUMNOMAGIC -ne 1 ] || [ $NUMSUBS -gt $((NUMVERIFIED+NUMNOTVERIFIED)) ]; then
+            echo "verified subs: $NUMVERIFIED, unverified subs: $NUMNOTVERIFIED, total subs: $NUMSUBS"
+            echo "(expected 2 submissions to be unverified, but all to be processed)"
+            echo "Of these $NUMNOMAGIC do not have the EXPECTED_RESULTS string (should be 1)."
+            curl $CURLOPTS "http://localhost/domjudge/jury/judging-verifier?verify_multiple=1" | w3m -dump -T text/html
+            exit 1
+          fi
+      - name: Finalize the contest, so that the awards appear in the feed
+        shell: bash
+        run: |
+          set -x
+          curl $CURLOPTS http://localhost/domjudge/jury/contests/1/freeze/doNow || true
+          curl $CURLOPTS http://localhost/domjudge/jury/contests/1/end/doNow || true
+          curl $CURLOPTS -X POST -d 'finalize_contest[b]=0&finalize_contest[finalizecomment]=gitlab&finalize_contest[finalize]=' http://localhost/domjudge/jury/contests/1/finalize
+      - name: No errors in the Symfony logs
+        run: |
+          if cat /opt/domjudge/domserver/webapp/var/log/*.log | grep -E '(CRITICAL|ERROR):'; then
+            exit 1
+          fi
+      - name: Check the API against the CCS specification
+        shell: bash
+        run: |
+          cd "$HOME"
+          curl -fsSL -o yajsv https://github.com/neilpa/yajsv/releases/download/v1.4.1/yajsv.linux.amd64
+          chmod a+x yajsv
+          git clone https://github.com/icpc/ccs-specs.git
+          git -C ccs-specs reset --hard a68aff54c4e60fc2bff2fc5c36c119bffa4d30f1
+          ccs-specs/check-api.sh -j "$HOME/yajsv" -n -C -e -a 'strict=1' http://admin:password@localhost/domjudge/api
+      - name: Dump the database
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p /tmp/artifacts
+          mysqldump -uroot -proot --quick --max_allowed_packet=1024M domjudge > /tmp/artifacts/db.sql
+      - name: Upload the logs and the database dump
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-integration
+          path: |
+            /var/log/nginx
+            /opt/domjudge/domserver/webapp/var/log/*.log
+            /opt/domjudge/judgehost/log
+            /tmp/artifacts
+
+  judge-tools:
+    name: runguard and runpipe
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.judge != 'false' }}
-    uses: ./.github/workflows/runpipe.yml
-
-  unit-tests:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.webapp != 'false' }}
-    uses: ./.github/workflows/unit-tests.yml
-    permissions:
-      checks: write
-      pull-requests: write
-
-  webstandard:
-    needs: changes
-    if: ${{ !cancelled() && needs.changes.outputs.webapp != 'false' }}
-    uses: ./.github/workflows/webstandard.yml
-
-  # The single required check. Suites that change detection skipped report
-  # 'skipped', which passes; a failed detection runs everything instead.
-  ci-gate:
-    name: ci-gate
-    needs: [changes, autoconf, autoconf-other-distros, chroot, database-upgrade,
-            integration, phpstan, runpipe, unit-tests, webstandard]
-    if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    container:
+      image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
+      options: --privileged --cgroupns=host --init
     steps:
-      - name: Check results
-        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the judgehost
         run: |
-          echo "One or more CI suites failed or were cancelled."
-          exit 1
-      - name: Success
-        run: echo "All CI suites passed or were intentionally skipped."
+          make configure
+          ./configure --with-baseurl='http://localhost/domjudge/' --with-domjudge-user=domjudge --with-judgehost_chrootdir=${DIR}/chroot/domjudge
+          make judgehost
+      - name: Test runpipe
+        working-directory: judge/runpipe_test
+        run: make test
+      - name: Test runguard
+        working-directory: judge/runguard_test
+        env:
+          judgehost_tmpdir: /tmp
+          judgehost_judgedir: /tmp
+        run: |
+          sudo addgroup domjudge-run-0 && sudo usermod -g domjudge-run-0 domjudge-run-0
+          mkdir -p /opt/domjudge/judgehost/tmp/
+          make test
+
+  chroot:
+    name: Judging chroot (${{ matrix.arch }})
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.chroot != 'false' }}
+    runs-on: ubuntu-24.04
+    container:
+      image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
+      options: --privileged --cgroupns=host --init
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, default]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and check the chroot
+        run: .github/jobs/chroot_checks.sh ${{ matrix.arch }}
+      - name: Upload the logs
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-chroot-${{ matrix.arch }}
+          path: /tmp/artifacts
+
+  configure:
+    name: configure on ${{ matrix.image }}
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.autoconf != 'false' }}
+    runs-on: ubuntu-24.04
+    # Floating tags on purpose: this checks that DOMjudge still builds on current distributions.
+    container:
+      image: ${{ matrix.image }}
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      TZ: Etc/UTC
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'debian:stable', prepare: 'apt-get update && apt-get install -y git' }
+          - { image: 'debian:testing', prepare: 'apt-get update && apt-get install -y git' }
+          - { image: 'fedora:latest', prepare: 'dnf install -y awk git' }
+    steps:
+      - name: Install git
+        run: ${{ matrix.prepare }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the dependencies and run the configure checks
+        run: .github/jobs/configure-checks/setup_configure_image.sh
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    runs-on: ubuntu-24.04
+    container:
+      image: domjudge/gitlabci:24.04@sha256:3ab6e6f14b2beedfc2ab4293b3054440179e8051df852594e8b433ca8d36ba31
+      options: --user domjudge
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [cpp, java, javascript, python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        with:
+          languages: ${{ matrix.language }}
+      - name: Build the domserver and the judgehost
+        # CodeQL follows the C++ compilation.
+        if: ${{ matrix.language == 'cpp' }}
+        run: |
+          (cd webapp && composer install --no-scripts)
+          make configure
+          ./configure --enable-doc-build=no --prefix="$PWD/installdir"
+          make domserver
+          make install-domserver
+      - name: Build the language build scripts
+        run: make build-scripts
+      - name: Build the judgehost
+        if: ${{ matrix.language == 'cpp' }}
+        run: |
+          make judgehost
+          sudo make install-judgehost
+          sudo chown -R domjudge ./installdir
+      - name: Leave out the bundled third-party code
+        run: rm -rf webapp/public/js/monaco doc/manual/_static
+      - name: Analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+
+  all-checks:
+    # The one check to require for merging. Jobs skipped because the change does not touch
+    # what they test count as passed.
+    name: All checks passed
+    needs: [changes, lint, phpstan, tests, web-standards, database-upgrade, integration,
+            judge-tools, chroot, configure, codeql]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check the results
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          echo "$RESULTS"
+          if [ "$FAILED" = true ]; then
+            echo "Some checks failed or were cancelled." >&2
+            exit 1
+          fi
