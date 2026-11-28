@@ -9,7 +9,6 @@
 ./ChangeLog
 ./config.guess
 ./gitlab/codespell.yml
-./.github/jobs/uploadcodecov.sh
 ./webapp/vendor
 ./webapp/public/bundles
 ./webapp/public/js/monaco
