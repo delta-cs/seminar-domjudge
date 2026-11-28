@@ -1,0 +1,43 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Match arm comparison between ''tsv'' and ''tsv'' is always true\.$#'
+			identifier: match.alwaysTrue
+			count: 2
+			path: src/Controller/Jury/ImportExportController.php
+
+		-
+			message: '#^Offset 10 on array\{''adb''\|''awk''\|''bash''\|''c''\|''cpp''\|''csharp''\|''f95''\|''hs''\|''java''\|''js''\|''kt''\|''lua''\|''ocaml''\|''pas''\|''pl''\|''plg''\|''py3''\|''r''\|''rb''\|''rs''\|''scala''\|''sh''\|''swift'', ''ada''\|''awk''\|''bash''\|''c''\|''cpp''\|''csharp''\|''f95''\|''haskell''\|''java''\|''javascript''\|''kotlin''\|''lua''\|''ocaml''\|''pascal''\|''pl''\|''prolog''\|''python3''\|''r''\|''ruby''\|''rust''\|''scala''\|''sh''\|''swift'', ''Ada''\|''AWK''\|''Bash shell''\|''C''\|''C\#''\|''C\+\+''\|''Fortran''\|''Haskell''\|''Java''\|''JavaScript''\|''Kotlin''\|''Lua''\|''OCaml''\|''Pascal''\|''Perl''\|''POSIX shell''\|''Prolog''\|''Python 3''\|''R''\|''Ruby''\|''Rust''\|''Scala''\|''Swift'', array\{''adb'', ''ads''\}\|array\{''awk''\}\|array\{''bash''\}\|array\{''c''\}\|array\{''cpp'', ''cc'', ''cxx'', ''c\+\+''\}\|array\{''csharp'', ''cs''\}\|array\{''f95'', ''f90''\}\|array\{''hs'', ''lhs''\}\|array\{''java''\}\|array\{''js'', ''mjs''\}\|array\{''kt''\}\|array\{''lua''\}\|array\{''ml''\}\|array\{''pas'', ''p''\}\|array\{''pl''\}\|array\{''plg''\}\|array\{''py''\}\|array\{''R''\}\|array\{''rb''\}\|array\{''rs''\}\|array\{''scala''\}\|array\{''sh''\}\|array\{''swift''\}, bool, ''Main class''\|''Main file''\|null, bool, true, \.\.\.\} in empty\(\) always exists and is not falsy\.$#'
+			identifier: empty.offset
+			count: 1
+			path: src/DataFixtures/DefaultData/LanguageFixture.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between int and null will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: src/Entity/Contest.php
+
+		-
+			message: '#^Variable \$tmpdir in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.variable
+			count: 1
+			path: src/Service/ExternalContestSourceService.php
+
+		-
+			message: '#^Variable \$zipFile in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.variable
+			count: 1
+			path: src/Service/ExternalContestSourceService.php
+
+		-
+			message: '#^Offset ''username'' on array\{id\?\: string, username\: string, name\?\: string, password\?\: string, externalid\?\: string, type\: string, team_id\?\: string, ip\?\: string\} in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.offset
+			count: 1
+			path: src/Service/ImportExportService.php
+
+		-
+			message: '#^Right side of && is always true\.$#'
+			identifier: booleanAnd.rightAlwaysTrue
+			count: 1
+			path: src/Twig/TwigExtension.php
