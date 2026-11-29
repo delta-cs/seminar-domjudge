@@ -1033,7 +1033,8 @@ class DOMJudgeService
         $defaultMemoryLimit = (int)$this->config->get('memory_limit');
         $timeFactorDiffers  = false;
         if ($showLimits) {
-            $languages = $this->getAllowedLanguagesForContest($contest);
+            $team = isset($teamId) ? $this->em->getRepository(Team::class)->find($teamId) : null;
+            $languages = $this->getAllowedLanguagesForContest($contest, $team);
             $timeFactorDiffers = $this->em->createQueryBuilder()
                     ->from(Language::class, 'l')
                     ->select('COUNT(l)')
@@ -1702,20 +1703,43 @@ class DOMJudgeService
         return (bool)$this->config->get('shadow_mode');
     }
 
-    /** @return Language[] */
-    public function getAllowedLanguagesForContest(?Contest $contest) : array {
-        if ($contest) {
-            $languages = $contest->getLanguages();
-            if (!$languages->isEmpty()) {
-                return $languages->toArray();
-            }
+    /**
+     * The languages that can be used in the contest: the contest's own list, or else every language enabled globally.
+     * Given a team, the list is narrowed further to the languages of the team's category, if it has any (#136).
+     *
+     * @return Language[]
+     */
+    public function getAllowedLanguagesForContest(?Contest $contest, ?Team $team = null) : array {
+        $languages = null;
+        if ($contest && !$contest->getLanguages()->isEmpty()) {
+            $languages = $contest->getLanguages()->toArray();
         }
-        return $this->em->createQueryBuilder()
+        $languages ??= $this->em->createQueryBuilder()
             ->select('l')
             ->from(Language::class, 'l')
             ->where('l.allowSubmit = 1')
             ->getQuery()
             ->getResult();
+        return $this->restrictLanguagesForTeam($languages, $team);
+    }
+
+    /**
+     * Keep only the languages the team's category allows. A category without languages allows all of them.
+     *
+     * @param Language[] $languages
+     * @return Language[]
+     */
+    public function restrictLanguagesForTeam(array $languages, ?Team $team) : array {
+        $categoryLanguages = $team?->getCategory()?->getLanguages();
+        if ($categoryLanguages === null || $categoryLanguages->isEmpty()) {
+            return $languages;
+        }
+        // Compare by ID: after the entity manager is cleared the same language can be two different objects.
+        $allowedIds = array_map(fn(Language $language) => $language->getLangid(), $categoryLanguages->toArray());
+        return array_values(array_filter(
+            $languages,
+            fn(Language $language) => in_array($language->getLangid(), $allowedIds, strict: true)
+        ));
     }
 
     /** @return Team[] */

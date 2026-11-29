@@ -109,11 +109,24 @@ class TeamCategory extends BaseApiEntity implements
     #[Serializer\Exclude]
     private Collection $contests_for_medals;
 
+    /**
+     * Languages teams in this category may submit in. Empty means no extra restriction.
+     *
+     * @var Collection<int, Language>
+     */
+    #[ORM\ManyToMany(targetEntity: Language::class)]
+    #[ORM\JoinTable(name: 'teamcategorylanguage')]
+    #[ORM\JoinColumn(name: 'categoryid', referencedColumnName: 'categoryid', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'langid', referencedColumnName: 'langid', onDelete: 'CASCADE')]
+    #[Serializer\Exclude]
+    private Collection $languages;
+
     public function __construct()
     {
         $this->teams               = new ArrayCollection();
         $this->contests            = new ArrayCollection();
         $this->contests_for_medals = new ArrayCollection();
+        $this->languages           = new ArrayCollection();
     }
 
     public function __toString(): string
@@ -262,6 +275,27 @@ class TeamCategory extends BaseApiEntity implements
         }
 
         return $this;
+    }
+
+    public function addLanguage(Language $language): self
+    {
+        if (!$this->languages->contains($language)) {
+            $this->languages[] = $language;
+        }
+        return $this;
+    }
+
+    public function removeLanguage(Language $language): void
+    {
+        $this->languages->removeElement($language);
+    }
+
+    /**
+     * @return Collection<int, Language>
+     */
+    public function getLanguages(): Collection
+    {
+        return $this->languages;
     }
 
     public function inContest(Contest $contest): bool

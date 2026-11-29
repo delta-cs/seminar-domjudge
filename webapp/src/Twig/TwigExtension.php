@@ -157,7 +157,7 @@ class TwigExtension extends AbstractExtension implements GlobalsInterface
             'external_ccs_submission_url'   => $this->config->get('external_ccs_submission_url'),
             'current_team_contest'          => $team ? $this->dj->getCurrentContest($team->getTeamid()) : null,
             'current_team_contests'         => $team ? $this->dj->getCurrentContests($team->getTeamid()) : null,
-            'submission_languages'          => $this->dj->getAllowedLanguagesForContest($currentContest),
+            'submission_languages'          => $this->dj->getAllowedLanguagesForContest($currentContest, $team),
             'alpha3_countries'              => Countries::getAlpha3Names(),
             'alpha3_alpha2_country_mapping' => array_combine(
                 Countries::getAlpha3Codes(),

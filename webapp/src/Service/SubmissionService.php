@@ -561,6 +561,13 @@ class SubmissionService
             }
         }
 
+        // The team's category can narrow the languages further, e.g. first years may only use C (#136).
+        if (!$this->dj->restrictLanguagesForTeam([$language], $team)) {
+            throw new BadRequestHttpException(
+                sprintf("Language '%s' not allowed for team category '%s'.",
+                    $language->getLangid(), $team->getCategory()->getName()));
+        }
+
         if ($language->getRequireEntryPoint() && empty($entryPoint)) {
             $message = sprintf("Entry point required for '%s' but none given.", $language->getLangid());
             if ($forceImportInvalid) {

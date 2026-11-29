@@ -2,7 +2,9 @@
 
 namespace App\Form\Type;
 
+use App\Entity\Language;
 use App\Entity\TeamCategory;
+use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
@@ -48,6 +50,13 @@ class TeamCategoryType extends AbstractExternalIdEntityType
                 'Yes' => true,
                 'No' => false,
             ],
+        ]);
+        $builder->add('languages', EntityType::class, [
+            'required' => false,
+            'class' => Language::class,
+            'multiple' => true,
+            'choice_label' => fn(Language $language) => sprintf('%s (%s)', $language->getName(), $language->getExternalid()),
+            'help' => 'Languages teams in this category can use. Leave empty for no restriction. This narrows the languages of the contest and of each problem; it never adds any.',
         ]);
         $builder->add('save', SubmitType::class);
     }

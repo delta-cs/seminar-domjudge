@@ -42,7 +42,7 @@ class LanguageController extends BaseController
         }
         $currentContest = $this->dj->getCurrentContest();
         /** @var Language[] $languages */
-        $languages = $this->dj->getAllowedLanguagesForContest($currentContest);
+        $languages = $this->dj->getAllowedLanguagesForContest($currentContest, $this->dj->getUser()->getTeam());
         return $this->render('team/languages.html.twig', ['languages' => $languages]);
     }
 }
