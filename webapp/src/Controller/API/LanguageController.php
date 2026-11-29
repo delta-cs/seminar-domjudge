@@ -2,6 +2,7 @@
 
 namespace App\Controller\API;
 
+use App\Entity\Contest;
 use App\Entity\ExecutableFile;
 use App\Entity\ImmutableExecutable;
 use App\Entity\Language;
@@ -211,16 +212,33 @@ class LanguageController extends AbstractRestController
 
     protected function getQueryBuilder(Request $request): QueryBuilder
     {
+        $contest = null;
         if ($request->attributes->has('cid')) {
             // If a contest was passed, make sure that contest exists by calling getContestId.
             // Most API endpoints use the contest to filter its queries, but the languages endpoint does not. So we just
             // call it here.
-            $this->getContestId($request);
+            $contest = $this->em->getRepository(Contest::class)->find($this->getContestId($request));
         }
-        return $this->em->createQueryBuilder()
+        $queryBuilder = $this->em->createQueryBuilder()
             ->from(Language::class, 'lang')
             ->select('lang')
             ->andWhere('lang.allowSubmit = 1');
+
+        // A team only sees the languages it can submit in: those of the contest, narrowed by its category (#136).
+        // The jury and API readers keep seeing every language.
+        $team = $this->dj->getUser()?->getTeam();
+        if ($team !== null && !$this->dj->checkrole('api_reader')) {
+            $allowed = $this->dj->getAllowedLanguagesForContest($contest, $team);
+            if ($allowed) {
+                $queryBuilder
+                    ->andWhere('lang.langid IN (:allowed)')
+                    ->setParameter('allowed', array_map(fn(Language $language) => $language->getLangid(), $allowed));
+            } else {
+                $queryBuilder->andWhere('1 = 0');
+            }
+        }
+
+        return $queryBuilder;
     }
 
     protected function getIdField(): string

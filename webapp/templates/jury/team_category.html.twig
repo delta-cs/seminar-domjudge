@@ -52,6 +52,20 @@
                     <th>Allow self-registration</th>
                     <td>{{ teamCategory.allowSelfRegistration | printYesNo }}</td>
                 </tr>
+                <tr>
+                    <th>Languages</th>
+                    <td>
+                        {% if teamCategory.languages is empty %}
+                            <em>No restriction (the contest's languages)</em>
+                        {% else %}
+                            <ul class="mb-0">
+                                {% for language in teamCategory.languages %}
+                                    <li><a href="{{ path('jury_language', {"langId": language.langid}) }}">{{ language.name }}</a></li>
+                                {% endfor %}
+                            </ul>
+                        {% endif %}
+                    </td>
+                </tr>
             </table>
         </div>
     </div>

@@ -14,7 +14,6 @@ use App\Entity\Team;
 use App\Service\ConfigurationService;
 use App\Service\ScoreboardService;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\NonUniqueResultException;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Form\Extension\Core\Type\HiddenType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
@@ -73,29 +72,20 @@ class EditorController extends BaseController
             throw new NotFoundHttpException(sprintf('Language with ID %s not found', $langId));
         }
 
-        try {
-            /** @var Language|null $language */
-            $language = $this->em->getRepository(Language::class)->createQueryBuilder('lang')
-                ->andWhere('lang.langid = :langId')
-                ->setParameter('langId', $langId)
-                ->andWhere('lang.allowSubmit = 1')
-                ->getQuery()
-                ->setMaxResults(1)
-                ->getOneOrNullResult();
-        } catch (NonUniqueResultException $e) {
-            $this->logger->error($e->getMessage());
-            throw new HttpException(500, 'Something went wrong getting allowed language');
-        }
-
-        if (!$language) {
-            throw new NotFoundHttpException(sprintf('Language with ID %s is not allowed', $langId));
-        }
-
         $team = $this->dj->getUser()->getTeam();
         $contest = $this->dj->getCurrentContest($team->getTeamid());
         if ($contest === null) {
             $this->addFlash('warning', 'There is no active contest to open the editor in.');
             return $this->redirectToRoute('team_index');
+        }
+
+        // The contest, and the team's category, decide which languages can be used (#136).
+        $allowedLangids = array_map(
+            fn(Language $allowed) => $allowed->getLangid(),
+            $this->dj->getAllowedLanguagesForContest($contest, $team)
+        );
+        if (!in_array($language->getLangid(), $allowedLangids, strict: true)) {
+            throw new NotFoundHttpException(sprintf('Language with ID %s is not allowed', $langId));
         }
 
         if (!$contest->getProblems()

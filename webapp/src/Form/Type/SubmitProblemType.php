@@ -56,7 +56,7 @@ class SubmitProblemType extends AbstractType
         ];
         $builder->add('problem', EntityType::class, $problemConfig);
 
-        $languages = $this->dj->getAllowedLanguagesForContest($contest);
+        $languages = $this->dj->getAllowedLanguagesForContest($contest, $user->getTeam());
         $builder->add('language', EntityType::class, [
             'class' => Language::class,
             'choices' => $languages,

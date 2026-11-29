@@ -3,7 +3,10 @@
 namespace App\Tests\Unit\Controller\API;
 
 use App\DataFixtures\Test\EnableJavaEntrypointFixture;
+use App\Entity\Language;
+use App\Entity\Team;
 use App\Service\DOMJudgeService;
+use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use ZipArchive;
 
@@ -66,5 +69,24 @@ class LanguageControllerTest extends BaseTestCase
 
         // Make sure it has changed.
         static::assertNotEquals($before_hash, $after_hash);
+    }
+
+    /**
+     * A team only gets the languages its category allows; the jury still gets all of them (#136).
+     */
+    public function testTeamCategoryRestrictsTheListedLanguages(): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $team = $em->getRepository(Team::class)->findOneBy(['name' => 'Example teamname']);
+        $team->getCategory()->addLanguage($em->getRepository(Language::class)->find('cpp'));
+        $em->flush();
+
+        $ids = fn(array $languages) => array_column($languages, 'id');
+        foreach (['/languages', '/contests/' . $this->getDemoContestId() . '/languages'] as $url) {
+            self::assertSame(['cpp'], $ids($this->verifyApiJsonResponse('GET', $url, 200, 'demo')), $url);
+            self::assertContains('java', $ids($this->verifyApiJsonResponse('GET', $url, 200, 'admin')), $url);
+        }
+        $this->verifyApiJsonResponse('GET', '/languages/java', 404, 'demo');
+        $this->verifyApiJsonResponse('GET', '/languages/cpp', 200, 'demo');
     }
 }
