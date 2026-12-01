@@ -17,6 +17,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Security\Http\Authentication\AuthenticationUtils;
@@ -30,6 +31,10 @@ class SecurityController extends AbstractController
         private readonly EntityManagerInterface $em,
         #[Autowire(param: 'min_password_length')]
         private readonly int $minimumPasswordLength,
+        #[Autowire(service: 'limiter.registration')]
+        private readonly RateLimiterFactory $registrationLimiter,
+        #[Autowire(env: 'MAILER_DSN')]
+        private readonly string $mailerDsn,
     ) {}
 
     #[Route(path: '/login', name: 'login')]
@@ -80,6 +85,7 @@ class SecurityController extends AbstractController
             'allowed_authmethods' => $authmethods,
             'auth_xheaders_present' => $request->headers->get('X-DOMjudge-Login'),
             'auth_ipaddress_users' => $auth_ipaddress_users,
+            'forgot_password_enabled' => PasswordResetController::emailEnabled($this->mailerDsn),
         ], $response);
     }
 
@@ -105,6 +111,20 @@ class SecurityController extends AbstractController
         $user->setExternalid(Uuid::uuid4()->toString());
         $registration_form = $this->createForm(UserRegistrationType::class, $user);
         $registration_form->handleRequest($request);
+
+        if ($registration_form->isSubmitted()) {
+            // A bot filled in the field people do not see: act as if it worked, register nothing (#92).
+            if ((string)$registration_form->get(UserRegistrationType::HONEYPOT)->getData() !== '') {
+                $this->addFlash('success', 'Account registered successfully. Please log in.');
+                return $this->redirectToRoute('login');
+            }
+            if (!$this->registrationLimiter->create($request->getClientIp())->consume()->isAccepted()) {
+                $this->addFlash('danger', 'Too many registrations from your network. Please try again later.');
+                return $this->render('security/register.html.twig', ['registration_form' => $registration_form],
+                    new Response(status: Response::HTTP_TOO_MANY_REQUESTS));
+            }
+        }
+
         if ($registration_form->isSubmitted() && $registration_form->isValid()) {
             $plainPass = $registration_form->get('plainPassword')->getData();
             if (strlen($plainPass) < $this->minimumPasswordLength) {

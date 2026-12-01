@@ -34,8 +34,30 @@ framework:
     assets:
         version: "v=%domjudge.version%"
 
+    # Email, for a forgotten password (#95). MAILER_DSN null://null (the default) switches it off.
+    mailer:
+        dsn: '%env(MAILER_DSN)%'
+
+    # Against mass sign-ups (#92). A whole school often shares one address, so the limit is generous;
+    # the hidden field in the registration form catches the bots.
+    rate_limiter:
+        registration:
+            policy: sliding_window
+            limit: 50
+            interval: '1 hour'
+        # Requests for a password reset email, per address and per account (#95).
+        password_reset:
+            policy: sliding_window
+            limit: 10
+            interval: '1 hour'
+
 when@test:
     framework:
         test: true
+        rate_limiter:
+            registration:
+                limit: 10000
+            password_reset:
+                limit: 10000
         session:
             storage_factory_id: session.storage.factory.mock_file

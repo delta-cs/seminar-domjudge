@@ -62,6 +62,15 @@ class User extends BaseApiEntity implements
     #[Serializer\Exclude]
     private ?string $locale = null;
 
+    // A forgotten password (#95): only a hash of the emailed token is kept, and only until it expires.
+    #[ORM\Column(length: 64, nullable: true, options: ['comment' => 'SHA-256 of the emailed password reset token'])]
+    #[Serializer\Exclude]
+    private ?string $passwordResetTokenHash = null;
+
+    #[ORM\Column(nullable: true, options: ['comment' => 'Time until which the password reset token is valid', 'unsigned' => true])]
+    #[Serializer\Exclude]
+    private ?int $passwordResetExpires = null;
+
     #[ORM\Column(nullable: true, options: ['comment' => 'Email address'])]
     #[Assert\Email]
     #[OA\Property(nullable: true)]
@@ -225,6 +234,24 @@ class User extends BaseApiEntity implements
     public function getLocale(): ?string
     {
         return $this->locale;
+    }
+
+    /** Remember a password reset token (its hash) until $expires, or forget it with nulls. */
+    public function setPasswordReset(?string $tokenHash, ?int $expires): User
+    {
+        $this->passwordResetTokenHash = $tokenHash;
+        $this->passwordResetExpires   = $expires;
+        return $this;
+    }
+
+    public function getPasswordResetTokenHash(): ?string
+    {
+        return $this->passwordResetTokenHash;
+    }
+
+    public function getPasswordResetExpires(): ?int
+    {
+        return $this->passwordResetExpires;
     }
 
     public function getShortDescription(): string
