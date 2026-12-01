@@ -21,6 +21,7 @@ use Doctrine\ORM\Query\Expr\Join;
 use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\Form\FormFactoryInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -39,6 +40,11 @@ class SubmissionController extends BaseController
     final public const NEVER_SHOW_COMPILE_OUTPUT = 0;
     final public const ONLY_SHOW_COMPILE_OUTPUT_ON_ERROR = 1;
     final public const ALWAYS_SHOW_COMPILE_OUTPUT = 2;
+
+    // The show_testcase_hints setting (#142).
+    final public const HINTS_NEVER = 0;
+    final public const HINTS_ON_CLICK = 1;
+    final public const HINTS_RIGHT_AWAY = 2;
 
     public function __construct(
         EntityManagerInterface $em,
@@ -192,8 +198,15 @@ class SubmissionController extends BaseController
         }
 
         $hiddenTests = null;
+        $sampleTests = [];
+        $hints       = [];
+        $hintMode    = (int)$this->config->get('show_testcase_hints');
         if ($judging && $judging->getResult() !== null && $judging->getResult() !== 'compiler-error') {
             $hiddenTests = $this->hiddenTestSummary($judging);
+            $sampleTests = $this->sampleTestResults($judging);
+            if ($hintMode !== self::HINTS_NEVER) {
+                $hints = $this->failedTestHints($judging, $hintMode === self::HINTS_RIGHT_AWAY);
+            }
         }
 
         $actuallyShowCompile = $showCompile == self::ALWAYS_SHOW_COMPILE_OUTPUT
@@ -207,6 +220,8 @@ class SubmissionController extends BaseController
             'showSampleOutput' => $showSampleOutput,
             'runs' => $runs,
             'hiddenTests' => $hiddenTests,
+            'sampleTests' => $sampleTests,
+            'hints' => $hints,
             'showTooLateResult' => $showTooLateResult,
             'thumbnailSize' => $this->config->get('thumbnail_size'),
         ];
@@ -306,5 +321,130 @@ class SubmissionController extends BaseController
         $summary['notRun'] = max(0, $total - $summary['passed'] - $summary['failed']);
 
         return $summary;
+    }
+
+    /**
+     * Reveal the hint of a testcase the submission failed (#142), for show_testcase_hints "on click".
+     * The reveal is recorded in the audit log, so the jury sees who needed which hints.
+     */
+    #[Route(path: '/submission/{submitId<\d+>}/hint/{testcaseId<\d+>}', name: 'team_submission_hint', methods: ['POST'])]
+    public function hintAction(int $submitId, int $testcaseId): JsonResponse
+    {
+        if ((int)$this->config->get('show_testcase_hints') === self::HINTS_NEVER) {
+            throw new NotFoundHttpException('Hints are not available.');
+        }
+        $judging = $this->visibleJudging($submitId);
+        if (!$judging || $judging->getResult() === null || $judging->getResult() === 'compiler-error') {
+            throw new NotFoundHttpException('Submission not found for this team or not judged yet.');
+        }
+        foreach ($this->failedTestHints($judging, true) as $hint) {
+            if ($hint['testcaseId'] === $testcaseId) {
+                // Logged on the problem, which the audit log links to and filters by.
+                $this->dj->auditlogActivity('problem', $judging->getSubmission()->getProblemId(), 'revealed hint',
+                    sprintf('testcase %d, submission %d', $testcaseId, $submitId),
+                    $judging->getSubmission()->getContest()->getCid());
+                return new JsonResponse(['hint' => $hint['hint']]);
+            }
+        }
+        throw new NotFoundHttpException('No hint for this testcase.');
+    }
+
+    /**
+     * The judging of the team's submission, if the team may see its result: the same rules as the
+     * submission page (valid judging, not hidden as too late, verified when that is required).
+     */
+    private function visibleJudging(int $submitId): ?Judging
+    {
+        $team    = $this->dj->getUser()->getTeam();
+        $contest = $this->dj->getCurrentContest($team->getTeamid());
+        /** @var Judging|null $judging */
+        $judging = $this->em->createQueryBuilder()
+            ->from(Judging::class, 'j')
+            ->join('j.submission', 's')
+            ->select('j', 's')
+            ->andWhere('j.submission = :submitId')
+            ->andWhere('j.valid = 1')
+            ->andWhere('s.team = :team')
+            ->setParameter('submitId', $submitId)
+            ->setParameter('team', $team)
+            ->getQuery()
+            ->getOneOrNullResult();
+        if (!$judging || !$contest) {
+            return null;
+        }
+        if (!$this->config->get('show_too_late_result')
+            && $judging->getSubmission()->getSubmittime() >= $contest->getEndtime()) {
+            return null;
+        }
+        if ($this->config->get('verification_required') && !$judging->getVerified()) {
+            return null;
+        }
+        return $judging;
+    }
+
+    /**
+     * How the submission did on each sample test (#143), in order; result null = not run.
+     *
+     * @return array<array{result: ?string}>
+     */
+    private function sampleTestResults(Judging $judging): array
+    {
+        return $this->em->createQueryBuilder()
+            ->from(Testcase::class, 't')
+            ->leftJoin('t.judging_runs', 'jr', Join::WITH, 'jr.judging = :judging')
+            ->select('jr.runresult AS result')
+            ->andWhere('t.problem = :problem')
+            ->andWhere('t.sample = 1')
+            ->andWhere('t.deleted = 0')
+            ->setParameter('judging', $judging)
+            ->setParameter('problem', $judging->getSubmission()->getProblem())
+            ->orderBy('t.ranknumber')
+            ->getQuery()
+            ->getArrayResult();
+    }
+
+    /**
+     * The testcases the submission failed that have a hint (#142), in order. Hidden testcases are
+     * not numbered, as teams only get a summary of those; the hint text is only included when asked.
+     *
+     * @return array<array{testcaseId: int, sample: bool, sampleNumber: ?int, hint: ?string}>
+     */
+    private function failedTestHints(Judging $judging, bool $withText): array
+    {
+        $problem = $judging->getSubmission()->getProblem();
+        $sampleIds = array_column($this->em->createQueryBuilder()
+            ->from(Testcase::class, 't')
+            ->select('t.testcaseid')
+            ->andWhere('t.problem = :problem')
+            ->andWhere('t.sample = 1')
+            ->andWhere('t.deleted = 0')
+            ->setParameter('problem', $problem)
+            ->orderBy('t.ranknumber')
+            ->getQuery()
+            ->getArrayResult(), 'testcaseid');
+
+        $rows = $this->em->createQueryBuilder()
+            ->from(JudgingRun::class, 'jr')
+            ->join('jr.testcase', 't')
+            ->select('t.testcaseid', 't.sample', 't.hint')
+            ->andWhere('jr.judging = :judging')
+            ->andWhere('t.deleted = 0')
+            ->andWhere('jr.runresult IS NOT NULL')
+            ->andWhere("jr.runresult <> 'correct'")
+            ->andWhere('t.hint IS NOT NULL')
+            ->setParameter('judging', $judging)
+            ->orderBy('t.ranknumber')
+            ->getQuery()
+            ->getArrayResult();
+
+        return array_map(function (array $row) use ($sampleIds, $withText) {
+            $position = array_search($row['testcaseid'], $sampleIds, true);
+            return [
+                'testcaseId'   => (int)$row['testcaseid'],
+                'sample'       => (bool)$row['sample'],
+                'sampleNumber' => $position === false ? null : $position + 1,
+                'hint'         => $withText ? $row['hint'] : null,
+            ];
+        }, $rows);
     }
 }
