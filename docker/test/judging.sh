@@ -3,7 +3,7 @@
 #
 #   docker/test/judging.sh <domserver image> <judgehost image>
 #
-# Starts MySQL, the domserver and one judgehost (run like docker/deployment/compose.yml.template:
+# Starts MySQL, the domserver and one judgehost (run like docker/deployment/judgehost/compose.yml:
 # not privileged, CAP_SYS_ADMIN, the host's cgroup tree writable with cgroupns=host), sets the languages up as the
 # seminar uses them in production (languages/ holds production's run scripts where they differ
 # from DOMjudge's defaults), submits a "Hello world!" in every language and checks that each

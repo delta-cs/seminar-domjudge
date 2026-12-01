@@ -1,0 +1,60 @@
+# The domserver machine: the web interface and its database.
+# Settings and secrets come from .env next to this file (copy .env.example); the defaults
+# suit a 2 vCPU / 4 GB server. Run: docker compose up --detach --remove-orphans
+name: pardubicky-hacker
+
+services:
+  domserver:
+    image: ghcr.io/delta-cs/seminar-domserver:${DOMJUDGE_VERSION:?set DOMJUDGE_VERSION in .env}
+    restart: unless-stopped
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - ${HTTP_BIND:-80}:80
+    volumes:
+      - media:/opt/domjudge/domserver/webapp/public/media
+    environment:
+      CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Europe/Prague}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      MYSQL_HOST: database
+      MYSQL_DATABASE: domjudge
+      MYSQL_USER: domjudge
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      # PHP-FPM keeps this many workers running; each may use up to the memory limit.
+      FPM_MAX_CHILDREN: ${FPM_MAX_CHILDREN:-12}
+      FPM_MEMORY_LIMIT: ${FPM_MEMORY_LIMIT:-512M}
+
+  database:
+    image: mysql:8.4.13
+    restart: unless-stopped
+    command:
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-1G}
+      - --max-connections=${MYSQL_MAX_CONNECTIONS:-200}
+      - --innodb-redo-log-capacity=2G
+      - --max-allowed-packet=256M
+      - --sql-mode=
+      # A single server needs no binary log (it would keep 30 days of every change on disk),
+      # and the performance schema costs about 400 MB of memory.
+      - --disable-log-bin
+      - --performance-schema=${MYSQL_PERFORMANCE_SCHEMA:-OFF}
+    cap_add:
+      - SYS_NICE
+    volumes:
+      - mysql:/var/lib/mysql
+    environment:
+      MYSQL_DATABASE: domjudge
+      MYSQL_USER: domjudge
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping --host=localhost --user=root --password=\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+volumes:
+  media:
+  mysql:

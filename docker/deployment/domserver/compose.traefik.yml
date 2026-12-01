@@ -1,0 +1,20 @@
+# Behind the Traefik of the current production servers (external network "proxy"), instead of
+# publishing a port: docker compose -f compose.yml -f compose.traefik.yml up --detach
+services:
+  domserver:
+    ports: !reset []
+    networks:
+      - default
+      - proxy
+    environment:
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12}
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.pardubicky-hacker.rule=Host(`delta-soutez.zapotocnylubos.com`,`pardubicky-hacker.delta-skola.cz`)
+      - traefik.http.routers.pardubicky-hacker.entrypoints=websecure
+      - traefik.http.services.pardubicky-hacker.loadbalancer.server.port=80
+
+networks:
+  proxy:
+    external: true

@@ -84,8 +84,8 @@ buildx builder).
   the built judgehost.
 - `contributor/`: the development image; it mounts the repository and installs DOMjudge in
   maintainer mode.
-- `deployment/`: templates for the production swarm stack (domserver and database) and the
-  judgehosts (compose).
+- `deployment/`: Docker Compose files for production, one folder per machine: `domserver/`
+  (the web interface and MySQL) and `judgehost/` (four judge daemons).
 
 ## Versions
 
@@ -111,14 +111,43 @@ Ubuntu 26.04 specifics the images deal with:
 
 ## Deploying
 
-The production stack (`deployment/stack.yml.template`) and judgehosts
-(`deployment/compose.yml.template`):
+Production runs on two machines, each with Docker Compose. A folder in `deployment/` holds
+each machine's `compose.yml` and a `.env.example` with its settings; copy that to `.env` and fill
+in the passwords. The `.env` never goes into git.
+
+| Machine | Folder | Sized for |
+|---|---|---|
+| Domserver (web interface + MySQL 8.4) | `deployment/domserver/` | 2 vCPU, 4 GB RAM, 40 GB SSD |
+| Judge machine (four judge daemons) | `deployment/judgehost/` | 6 dedicated vCPU, 12 GB RAM, 60 GB SSD |
 
 ```shell
 docker context create <name> --docker "host=ssh://<user>@<host>:<port>"
-docker --context <name> stack deploy --compose-file stack.yml --prune --with-registry-auth pardubicky-hacker
-docker --context <name> compose --file compose.yml --project-name pardubicky-hacker up --detach --remove-orphans
+# copy the folder's compose.yml and the filled-in .env to the server, then in that folder:
+docker --context <name> compose up --detach --remove-orphans
 ```
+
+Domserver settings (`.env`), with defaults for 2 vCPU / 4 GB:
+
+| Setting | Default | |
+|---|---|---|
+| `FPM_MAX_CHILDREN` | 12 | PHP workers, all always running |
+| `FPM_MEMORY_LIMIT` | 512M | per PHP worker |
+| `MYSQL_BUFFER_POOL_SIZE` | 1G | MySQL's cache of the database |
+| `MYSQL_MAX_CONNECTIONS` | 200 | |
+| `MYSQL_PERFORMANCE_SCHEMA` | OFF | ON to diagnose slow queries, about 400 MB more |
+| `HTTP_BIND` | 80 | where the web interface listens on the host |
+
+For a 4 vCPU / 8 GB server, double the workers and the buffer pool. MySQL keeps no binary
+log: a single server does not need it, and by default it would keep 30 days of every change.
+
+The domserver publishes plain HTTP; put a reverse proxy with TLS in front. Behind the Traefik of
+the current servers (external network `proxy`), add the override instead of publishing a port:
+`docker compose -f compose.yml -f compose.traefik.yml up --detach --remove-orphans`.
+
+The judge daemons reach the domserver by its URL (`DOMSERVER_BASEURL`), so the judge machine
+needs no other connection to it. Each daemon is pinned to its own CPU core (`DAEMON_ID`, cores
+1-4), which keeps time limits fair; cores 0 and 5 stay free for the system and Docker. The host
+must use cgroup v2 (Debian 12+, Ubuntu 22.04+): `stat -fc %T /sys/fs/cgroup` prints `cgroup2fs`.
 
 The database is MySQL 8.4 LTS (`mysql:8.4.13`). Upgrading an existing 8.0 database is done by
 MySQL itself on the first start of 8.4 with the same data volume; take a backup (`mysqldump`)
@@ -131,12 +160,12 @@ Tested on a copy of the production database (27 November 2026):
 1. Back the database up (`mysqldump`).
 2. Stop the domserver. Shut MySQL 8.0 down cleanly, slowly for a major upgrade:
    `SET GLOBAL innodb_fast_shutdown = 0;`, then stop the container.
-3. Deploy the stack with the new images. MySQL 8.4 upgrades the data directory on its first
+3. Deploy the domserver with the new images. MySQL 8.4 upgrades the data directory on its first
    start (about a minute); the domserver then runs the DOMjudge 9 migrations (about 3 minutes;
    it reports healthy after about 5). Doctrine warns about two migrations of the old 8.3 branch
    that no longer exist; that is expected.
-4. Deploy the judgehosts with the new `compose.yml`: they need the host's cgroup tree writable
-   and `cgroup: host` (DOMjudge 9 also supports cgroup v2). Keep the same `JUDGEDAEMON_PASSWORD`:
+4. Deploy the judgehosts with the new `judgehost/compose.yml`: they need the host's cgroup tree
+   writable and `cgroup: host` (DOMjudge 9 also supports cgroup v2). Keep the same `JUDGEDAEMON_PASSWORD`:
    it must match the judgehost user's password in the database.
 5. Problems with their own run script that write files for the program (`./..$PATH` in
    "Rozbalovač" and "Adresářový strom"): DOMjudge 9 puts the program's root one directory

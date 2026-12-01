@@ -1,0 +1,50 @@
+# The judge machine: four judge daemons, each pinned to its own CPU core (DAEMON_ID = core),
+# cores 1-4 of a 6 vCPU server; cores 0 and 5 stay free for the system and Docker.
+# Settings and secrets come from .env next to this file (copy .env.example).
+# Run: docker compose up --detach --remove-orphans
+name: pardubicky-hacker-judgehost
+
+x-judgehost: &judgehost
+  image: ghcr.io/delta-cs/seminar-judgehost:${DOMJUDGE_VERSION:?set DOMJUDGE_VERSION in .env}
+  restart: unless-stopped
+  security_opt:
+    - apparmor:unconfined
+  cap_add:
+    - CAP_SYS_ADMIN
+  # DOMjudge 9 creates its cgroups itself, also on cgroup v2: the host's cgroup tree must be
+  # writable and the container must see it as it is (cgroup: host).
+  cgroup: host
+  volumes:
+    - /sys/fs/cgroup:/sys/fs/cgroup
+
+x-environment: &environment
+  CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Europe/Prague}
+  # The domserver as this machine reaches it, with a trailing slash.
+  DOMSERVER_BASEURL: ${DOMSERVER_BASEURL:?set DOMSERVER_BASEURL in .env}
+  # Must match the password of the judgehost user in the domserver's database.
+  JUDGEDAEMON_PASSWORD: ${JUDGEDAEMON_PASSWORD:?set JUDGEDAEMON_PASSWORD in .env}
+
+services:
+  judgehost-1:
+    <<: *judgehost
+    environment:
+      <<: *environment
+      DAEMON_ID: 1
+
+  judgehost-2:
+    <<: *judgehost
+    environment:
+      <<: *environment
+      DAEMON_ID: 2
+
+  judgehost-3:
+    <<: *judgehost
+    environment:
+      <<: *environment
+      DAEMON_ID: 3
+
+  judgehost-4:
+    <<: *judgehost
+    environment:
+      <<: *environment
+      DAEMON_ID: 4
