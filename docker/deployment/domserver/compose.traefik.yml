@@ -11,7 +11,7 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.pardubicky-hacker.rule=Host(`delta-soutez.zapotocnylubos.com`,`pardubicky-hacker.delta-skola.cz`)
+      - traefik.http.routers.pardubicky-hacker.rule=${TRAEFIK_RULE:?set TRAEFIK_RULE in .env}
       - traefik.http.routers.pardubicky-hacker.entrypoints=websecure
       - traefik.http.services.pardubicky-hacker.loadbalancer.server.port=80
 
