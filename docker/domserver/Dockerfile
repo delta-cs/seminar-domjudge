@@ -45,8 +45,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
 	MYSQL_DATABASE=domjudge \
 	MYSQL_PASSWORD=domjudge \
 	MYSQL_ROOT_PASSWORD=domjudge \
-	FPM_MAX_CHILDREN=40 \
-	FPM_MEMORY_LIMIT=2G \
+	FPM_MAX_CHILDREN=12 \
+	FPM_MEMORY_LIMIT=512M \
 	DJ_DB_INSTALL_BARE=0
 
 # GNU coreutils instead of Ubuntu 26.04's default Rust rewrite (uutils): the scripts expect

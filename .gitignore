@@ -14,3 +14,6 @@
 __pycache__
 *.o
 .idea
+
+# Deployment settings and secrets (docker/deployment/*/.env.example are the templates)
+/docker/deployment/*/.env
