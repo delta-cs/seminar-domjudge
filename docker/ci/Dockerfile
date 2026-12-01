@@ -11,10 +11,12 @@ RUN apt-get update \
 	&& apt-get install -y --allow-remove-essential coreutils-from-gnu coreutils-from-uutils- \
 	&& rm -rf /var/lib/apt/lists/*
 
+# The run users get uids no host user has: a process limit counts all processes of a uid,
+# including the host's (the CI runner's own user is 1001).
 RUN userdel -r ubuntu 2>/dev/null; \
 	useradd -m domjudge \
-	&& useradd -d /nonexistent -g nogroup -s /bin/false domjudge-run-0 \
-	&& useradd -d /nonexistent -g nogroup -s /bin/false domjudge-run-1 \
+	&& useradd -u 62860 -d /nonexistent -g nogroup -s /bin/false domjudge-run-0 \
+	&& useradd -u 62861 -d /nonexistent -g nogroup -s /bin/false domjudge-run-1 \
 	&& groupadd domjudge-run
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

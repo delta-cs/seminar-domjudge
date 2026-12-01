@@ -469,9 +469,11 @@ jobs:
         env:
           judgehost_tmpdir: /tmp
           judgehost_judgedir: /tmp
+        # The test's process limit (-p) counts every process of the run user's uid on the host,
+        # and the CI image's uid 1001 is the runner's own user there: give it an unused one.
         run: |
           sudo groupadd -f domjudge-run-0
-          sudo usermod -g domjudge-run-0 domjudge-run-0
+          sudo usermod -u 62860 -g domjudge-run-0 domjudge-run-0
           mkdir -p /opt/domjudge/judgehost/tmp/
           make test
 
