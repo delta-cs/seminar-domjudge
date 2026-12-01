@@ -1,11 +1,17 @@
-<div class="card">
-    <h2 class="card-header">
-        <button class="btn btn-link btn-block text-left" type="button" data-bs-toggle="collapse"
-                data-bs-target="#collapse{{ id }}" aria-expanded="true" aria-controls="collapse{{ id }}">
+{# A help section. Each has an anchor, so a link like /help#registration opens it (#13). #}
+{% set anchor = id | lower %}
+<div class="card help-section" id="{{ anchor }}">
+    <h2 class="card-header d-flex align-items-center">
+        <button class="btn btn-link btn-block text-start flex-grow-1 collapsed" type="button" data-bs-toggle="collapse"
+                data-bs-target="#collapse{{ id }}" aria-expanded="false" aria-controls="collapse{{ id }}">
             {% block header %}
 
             {% endblock %}
         </button>
+        <a href="#{{ anchor }}" class="help-anchor btn btn-sm btn-link text-secondary"
+           title="{{ 'Copy a link to this section' | trans }}" aria-label="{{ 'Copy a link to this section' | trans }}">
+            <i class="fas fa-link"></i>
+        </a>
     </h2>
     <div id="collapse{{ id }}" class="collapse">
         <div class="card-body">

@@ -1,0 +1,40 @@
+{% extends 'help/partials/base.html.twig' %}
+
+{% set id = 'Editor' %}
+
+{% block header %}
+    Online editor
+{% endblock %}
+
+{% block body %}
+    <p>
+        Řešení můžete psát a odevzdávat přímo v prohlížeči, bez instalace čehokoli.
+        Na stránce Úlohy u úlohy zvolte <b>Otevřít v online editoru</b> a vyberte jazyk.
+    </p>
+    <ul>
+        <li>
+            <b>Úloha</b> zobrazí zadání vedle vašeho kódu.
+        </li>
+        <li>
+            <b>Uložit</b> (nebo <kbd>Ctrl</kbd>+<kbd>S</kbd>) kód uloží bez vyhodnocení, takže se k němu můžete vrátit
+            později, i z jiného počítače.
+        </li>
+        <li>
+            <b>Uložit a odevzdat</b> kód uloží a odešle k vyhodnocení. Výsledek se zobrazí pod editorem a sám se
+            obnovuje.
+        </li>
+        <li>
+            <b>Verze</b> ukáže vše, co jste uložili nebo odevzdali. Starší verzi si můžete prohlédnout, porovnat
+            s aktuálním kódem a načíst zpět do editoru.
+        </li>
+    </ul>
+    <p>
+        Během psaní si editor ukládá koncept ve vašem prohlížeči. Když se stránka zavře dřív, než kód uložíte,
+        nabídne vám koncept při dalším otevření editoru. Koncept zůstává jen v tomto prohlížeči: aby se kód neztratil,
+        uložte ho.
+    </p>
+    <p>
+        Pokud se editor pro některý jazyk neotevře, úloha pro něj nemá připravený výchozí kód; zvolte jiný jazyk, nebo
+        odevzdejte soubor zeleným tlačítkem <b>Odevzdat</b>.
+    </p>
+{% endblock %}
