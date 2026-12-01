@@ -1,3 +1,5 @@
+#define _DEFAULT_SOURCE /* usleep */
+#include <unistd.h>
 #include <stdio.h>
 
 int main() {
