@@ -4,6 +4,11 @@ framework:
     esi: false
     fragments: false
     http_method_override: true
+    # Reverse proxies (comma-separated addresses or ranges) whose X-Forwarded-* headers are believed:
+    # the client's address and protocol, and the path prefix a proxy strips (X-Forwarded-Prefix),
+    # so links and absolute URLs are right behind them (#165). X-Forwarded-Host is not believed.
+    trusted_proxies: '%env(TRUSTED_PROXIES)%'
+    trusted_headers: ['x-forwarded-for', 'x-forwarded-proto', 'x-forwarded-port', 'x-forwarded-prefix']
     annotations: false
     handle_all_throwables: true
     serializer:

@@ -45,12 +45,15 @@ fi
 (cd etc && ./gen_all_secrets)
 # (Note: running 'etc/gen_all_secrets' does not work before commit DOMjudge/domjudge@9bac55144600)
 
-# Add the Docker gateway as a trusted proxy
+# Trusted proxies for Symfony (#165): the Docker gateway and TRUSTED_PROXIES. Symfony then takes the
+# client's address, protocol (https) and path prefix from their X-Forwarded-* headers. PHP-FPM does
+# not pass the container's environment on, so this goes into .env.local.
+SYMFONY_TRUSTED_PROXIES="${DOCKER_GATEWAY_IP}${TRUSTED_PROXIES:+,${TRUSTED_PROXIES}}"
 if grep -q TRUSTED_PROXIES webapp/.env.local > /dev/null 2>&1
 then
-	sed -i "s|TRUSTED_PROXIES=.*|TRUSTED_PROXIES=${DOCKER_GATEWAY_IP}|" webapp/.env.local
+	sed -i "s|TRUSTED_PROXIES=.*|TRUSTED_PROXIES=${SYMFONY_TRUSTED_PROXIES}|" webapp/.env.local
 else
-	echo "TRUSTED_PROXIES=${DOCKER_GATEWAY_IP}" >> webapp/.env.local
+	echo "TRUSTED_PROXIES=${SYMFONY_TRUSTED_PROXIES}" >> webapp/.env.local
 fi
 
 NGINX_CONFIG_FILE=/etc/nginx/snippets/domjudge-inner
@@ -102,24 +105,12 @@ fi
 sed -i "s|    domjudge.baseurl: .*|    domjudge.baseurl: http:\/\/localhost${WEBAPP_BASEURL}\/|" /opt/domjudge/domserver/webapp/config/static.yaml
 sed -i "s|define('BASEURL',     '.*');|define('BASEURL',     'http:\/\/localhost${WEBAPP_BASEURL}/');|" /opt/domjudge/domserver/etc/domserver-static.php
 
-# Add trusted proxies for Nginx
-
-# Remove the previous configuration
+# Nginx used to replace the client address from X-Forwarded-For itself. Symfony does that now, and
+# it has to see the proxy's own address to believe the proxy, so nginx passes it on unchanged.
+# (Removed from configurations written by older images, too.)
 sed -i "/^set_real_ip_from.*/d" ${NGINX_CONFIG_FILE}
 sed -i "/^real_ip_header.*/d" ${NGINX_CONFIG_FILE}
 sed -i "/^real_ip_recursive.*/d" ${NGINX_CONFIG_FILE}
-
-echo "set_real_ip_from ${DOCKER_GATEWAY_IP};" >> ${NGINX_CONFIG_FILE}
-
-IFS="," read -r -a TRUSTED_PROXIES_ARRAY <<< "${TRUSTED_PROXIES}"
-
-for TRUSTED_PROXY in "${TRUSTED_PROXIES_ARRAY[@]}"
-do
-	echo "set_real_ip_from ${TRUSTED_PROXY};" >> ${NGINX_CONFIG_FILE}
-done
-
-echo "real_ip_header    X-Forwarded-For;" >> ${NGINX_CONFIG_FILE}
-echo "real_ip_recursive on;" >> ${NGINX_CONFIG_FILE}
 
 # Set up permissions
 chown -R www-data: webapp/public/images

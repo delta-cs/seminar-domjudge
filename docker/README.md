@@ -144,6 +144,14 @@ The domserver publishes plain HTTP; put a reverse proxy with TLS in front. Behin
 the current servers (external network `proxy`), add the override instead of publishing a port:
 `docker compose -f compose.yml -f compose.traefik.yml up --detach --remove-orphans`.
 
+Behind a proxy, DOMjudge believes the `X-Forwarded-For`, `-Proto`, `-Port` and `-Prefix` headers of
+the Docker gateway and of the addresses in `TRUSTED_PROXIES`. That gives it the client's address,
+`https` for its absolute URLs and secure cookies, and the path prefix: a proxy that serves DOMjudge
+under a path (`https://example.com/domjudge/`) and strips it must say so in `X-Forwarded-Prefix`
+(Traefik's StripPrefix does; in nginx `proxy_set_header X-Forwarded-Prefix /domjudge;`). A proxy that
+strips the path without telling, like Coder's path-based workspace apps, cannot work: links then
+point to the root. In Coder, use a subdomain app (`subdomain = true`) instead.
+
 The judge daemons reach the domserver by its URL (`DOMSERVER_BASEURL`), so the judge machine
 needs no other connection to it. Each daemon is pinned to its own CPU core (`DAEMON_ID`, cores
 1-4), which keeps time limits fair; cores 0 and 5 stay free for the system and Docker. The host
