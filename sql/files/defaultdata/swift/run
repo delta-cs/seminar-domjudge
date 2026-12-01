@@ -20,7 +20,7 @@ fi
 # this is required by the Swift compiler
 SOURCES=''
 while [ $# -gt 0 ]; do
-    if [ "x${1%.swift}" != "x$1" ]; then
+    if [ "${1%.swift}" != "$1" ]; then
         SOURCE="$1"
         [ -z "$MAINSOURCE" ] && MAINSOURCE="$1"
         if [ "$SOURCE" = "$MAINSOURCE" ] && [ "$MAINSOURCE" != "main.swift" ]; then
