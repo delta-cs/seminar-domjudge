@@ -540,6 +540,53 @@ class DOMJudgeService
     }
 
     /**
+     * Record what the user looked at or downloaded (#140), e.g. a problem statement. Reloads and
+     * repeated downloads don't flood the log: the same action on the same item by the same user is
+     * recorded at most once per $intervalSeconds.
+     */
+    public function auditlogActivity(
+        string $datatype,
+        string|int $dataid,
+        string $action,
+        ?string $extraInfo,
+        ?int $cid,
+        int $intervalSeconds = 300
+    ): void {
+        $username = $this->getUser()?->getUsername();
+        if ($username === null) {
+            return;
+        }
+
+        // Only look at the newest entries: the primary key makes that cheap on a large log.
+        $newestId = (int)$this->em->createQuery('SELECT MAX(a.logid) FROM ' . AuditLog::class . ' a')
+            ->getSingleScalarResult();
+        $recent = $this->em->createQueryBuilder()
+            ->select('COUNT(a.logid)')
+            ->from(AuditLog::class, 'a')
+            ->andWhere('a.logid > :minId')
+            ->andWhere('a.user = :user')
+            ->andWhere('a.datatype = :datatype')
+            ->andWhere('a.dataid = :dataid')
+            ->andWhere('a.action = :action')
+            ->andWhere($extraInfo === null ? 'a.extrainfo IS NULL' : 'a.extrainfo = :extrainfo')
+            ->andWhere('a.logtime >= :since')
+            ->setParameter('minId', $newestId - 5000)
+            ->setParameter('user', $username)
+            ->setParameter('datatype', $datatype)
+            ->setParameter('dataid', (string)$dataid)
+            ->setParameter('action', $action)
+            ->setParameter('since', Utils::now() - $intervalSeconds);
+        if ($extraInfo !== null) {
+            $recent->setParameter('extrainfo', $extraInfo);
+        }
+        if ((int)$recent->getQuery()->getSingleScalarResult() > 0) {
+            return;
+        }
+
+        $this->auditlog($datatype, $dataid, $action, $extraInfo, null, $cid);
+    }
+
+    /**
      * Call alert plugin program to perform user configurable action on
      * important system events. See default alert script for more details.
      */
