@@ -76,6 +76,10 @@ class ControllerRolesTraversalTest extends BaseTestCase
                 return true;
             }
         }
+        // Links to a place on the same page (e.g. a help section, #registration), not to a page.
+        if (str_starts_with($url, '#') && $skip !== '#') {
+            return true;
+        }
         // Documentation is not setup
         // API is not functional in framework
         foreach (['/doc','/api'] as $extension) {
