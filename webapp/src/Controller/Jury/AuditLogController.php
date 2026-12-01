@@ -3,15 +3,20 @@
 namespace App\Controller\Jury;
 
 use App\Entity\AuditLog;
+use App\Entity\Contest;
 use App\Entity\Testcase;
 use App\Entity\User;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
 use App\Utils\Utils;
+use DateTime;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\QueryBuilder;
 use Doctrine\ORM\Tools\Pagination\Paginator;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Exception;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
 use Symfony\Component\Routing\Attribute\Route;
@@ -30,6 +35,7 @@ class AuditLogController extends AbstractController
 
     #[Route(path: '', name: 'jury_auditlog')]
     public function indexAction(
+        Request $request,
         #[MapQueryParameter]
         bool $showAll = false,
         #[MapQueryParameter]
@@ -39,11 +45,14 @@ class AuditLogController extends AbstractController
 
         $limit = 1000;
 
+        $filters = $this->getFilters($request);
+
         $em = $this->em;
         $query = $em->createQueryBuilder()
                     ->select('a')
                     ->from(AuditLog::class, 'a')
                     ->orderBy('a.logid', 'DESC');
+        $this->applyFilters($query, $filters);
 
         $paginator = new Paginator($query);
         if (!$showAll) {
@@ -62,6 +71,10 @@ class AuditLogController extends AbstractController
             $data['when']['sortvalue'] = $time;
 
             $data['who']['value'] = $logline->getUser();
+            if ($logline->getUser() !== null) {
+                // Clicking a user shows everything that user did.
+                $data['who']['link'] = $this->generateUrl('jury_auditlog', ['user' => $logline->getUser()]);
+            }
 
             $datatype = $logline->getDatatype();
             $dataid = $logline->getDataId();
@@ -96,7 +109,8 @@ class AuditLogController extends AbstractController
             'what' => ['title' => 'action', 'sort' => false],
         ];
 
-        $maxPages = ceil($paginator->count() / $limit);
+        $total = $paginator->count();
+        $maxPages = ceil($total / $limit);
         $thisPage = $page;
 
         return $this->render('jury/auditlog.html.twig', [
@@ -106,7 +120,102 @@ class AuditLogController extends AbstractController
             'maxPages' => $maxPages,
             'thisPage' => $thisPage,
             'showAll' => $showAll,
+            'total' => $total,
+            'filters' => $filters,
+            'hasFilters' => (bool)array_filter($filters, fn($value) => $value !== null),
+            'filterOptions' => $this->getFilterOptions(),
         ]);
+    }
+
+    /**
+     * The filters from the query string (#153). Each is null when not set.
+     *
+     * @return array{user: ?string, cid: ?int, datatype: ?string, dataid: ?string, action: ?string,
+     *               text: ?string, from: ?string, to: ?string}
+     */
+    private function getFilters(Request $request): array
+    {
+        $string = function (string $name) use ($request): ?string {
+            $value = trim((string)$request->query->get($name, ''));
+            return $value === '' ? null : $value;
+        };
+        $cid = $string('cid');
+        return [
+            'user'     => $string('user'),
+            'cid'      => $cid !== null && ctype_digit($cid) ? (int)$cid : null,
+            'datatype' => $string('datatype'),
+            'dataid'   => $string('dataid'),
+            'action'   => $string('action'),
+            'text'     => $string('text'),
+            'from'     => $this->validDateTime($string('from')),
+            'to'       => $this->validDateTime($string('to')),
+        ];
+    }
+
+    private function validDateTime(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        try {
+            new DateTime($value);
+            return $value;
+        } catch (Exception) {
+            return null;
+        }
+    }
+
+    /**
+     * @param array{user: ?string, cid: ?int, datatype: ?string, dataid: ?string, action: ?string,
+     *              text: ?string, from: ?string, to: ?string} $filters
+     */
+    private function applyFilters(QueryBuilder $query, array $filters): void
+    {
+        foreach (['user', 'cid', 'datatype', 'dataid', 'action'] as $field) {
+            if ($filters[$field] !== null) {
+                $query->andWhere("a.$field = :$field")->setParameter($field, $filters[$field]);
+            }
+        }
+        if ($filters['text'] !== null) {
+            $query->andWhere('(a.extrainfo LIKE :text OR a.action LIKE :text OR a.dataid LIKE :text)')
+                  ->setParameter('text', '%' . addcslashes($filters['text'], '%_\\') . '%');
+        }
+        if ($filters['from'] !== null) {
+            $query->andWhere('a.logtime >= :from')
+                  ->setParameter('from', (new DateTime($filters['from']))->getTimestamp());
+        }
+        if ($filters['to'] !== null) {
+            $query->andWhere('a.logtime <= :to')
+                  ->setParameter('to', (new DateTime($filters['to']))->getTimestamp());
+        }
+    }
+
+    /**
+     * The values to choose from: what actually occurs in the log.
+     *
+     * @return array{users: string[], datatypes: string[], actions: string[], contests: array<int, string>}
+     */
+    private function getFilterOptions(): array
+    {
+        $distinct = fn(string $field) => array_column($this->em->createQueryBuilder()
+            ->select("DISTINCT a.$field AS value")
+            ->from(AuditLog::class, 'a')
+            ->andWhere("a.$field IS NOT NULL")
+            ->orderBy('value')
+            ->getQuery()
+            ->getScalarResult(), 'value');
+
+        $contests = [];
+        foreach ($this->em->getRepository(Contest::class)->findBy([], ['starttime' => 'DESC']) as $contest) {
+            $contests[$contest->getCid()] = sprintf('c%d - %s', $contest->getCid(), $contest->getShortname());
+        }
+
+        return [
+            'users'     => $distinct('user'),
+            'datatypes' => $distinct('datatype'),
+            'actions'   => $distinct('action'),
+            'contests'  => $contests,
+        ];
     }
 
     private function generateDatatypeUrl(string $type, int|string|null $id): ?string
