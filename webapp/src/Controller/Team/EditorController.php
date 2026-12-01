@@ -97,11 +97,6 @@ class EditorController extends BaseController
             return $this->redirectToRoute('team_problems', ['cid' => $contest->getCid()]);
         }
 
-        if ($request->isMethod('GET')) {
-            $this->dj->auditlogActivity('problem', $problem->getProbid(), 'opened editor',
-                $language->getLangid(), $contest->getCid());
-        }
-
         /** @var Submission|null $submission */
         $submission = $this->getLatestSubmission($team, $problem, $language, $contest);
 
@@ -152,6 +147,12 @@ class EditorController extends BaseController
                     $request->headers->get('referer') ?? $this->generateUrl('team_index')
                 );
             }
+        }
+
+        // Recorded only once the editor really opens, not when it sends the team elsewhere (#140).
+        if ($request->isMethod('GET')) {
+            $this->dj->auditlogActivity('problem', $problem->getProbid(), 'opened editor',
+                $language->getLangid(), $contest->getCid());
         }
 
         $data = [
