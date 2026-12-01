@@ -623,7 +623,7 @@ class ProblemController extends BaseController
 
                 foreach (['input', 'output', 'image'] as $type) {
                     /** @var UploadedFile $file */
-                    if ($file = $request->files->all('update_' . $type)[$rank]) {
+                    if ($file = $request->files->all('update_' . $type)[$rank] ?? null) {
                         if (!$file->isValid()) {
                             $this->addFlash('danger', sprintf('File upload error %s %s: %s. No changes made.', $type, $rank, $file->getErrorMessage()));
                             return $this->redirectToRoute('jury_problem_testcases', ['probId' => $probId]);
