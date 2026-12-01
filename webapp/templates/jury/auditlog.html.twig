@@ -11,24 +11,101 @@
 {% block content %}
 
     <h1>Auditlog</h1>
+
+    {% set activeFilters = filters | filter(value => value is not null) %}
+
+    <form method="get" action="{{ path('jury_auditlog') }}" class="card mb-3" id="auditlog-filter">
+        <div class="card-body row g-2 align-items-end">
+            <div class="col-sm-6 col-lg-2">
+                <label for="filter-user" class="form-label">User</label>
+                <input type="text" class="form-control form-control-sm" id="filter-user" name="user"
+                       list="filter-user-options" value="{{ filters.user }}" autocomplete="off">
+                <datalist id="filter-user-options">
+                    {% for user in filterOptions.users %}
+                        <option value="{{ user }}"></option>
+                    {% endfor %}
+                </datalist>
+            </div>
+            <div class="col-sm-6 col-lg-2">
+                <label for="filter-cid" class="form-label">Contest</label>
+                <select class="form-select form-select-sm" id="filter-cid" name="cid">
+                    <option value="">any</option>
+                    {% for cid, name in filterOptions.contests %}
+                        <option value="{{ cid }}"{% if filters.cid == cid %} selected{% endif %}>{{ name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-4 col-lg-1">
+                <label for="filter-datatype" class="form-label">Type</label>
+                <select class="form-select form-select-sm" id="filter-datatype" name="datatype">
+                    <option value="">any</option>
+                    {% for datatype in filterOptions.datatypes %}
+                        <option value="{{ datatype }}"{% if filters.datatype == datatype %} selected{% endif %}>{{ datatype }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-4 col-lg-1">
+                <label for="filter-dataid" class="form-label">ID</label>
+                <input type="text" class="form-control form-control-sm" id="filter-dataid" name="dataid"
+                       value="{{ filters.dataid }}">
+            </div>
+            <div class="col-sm-4 col-lg-1">
+                <label for="filter-action" class="form-label">Action</label>
+                <select class="form-select form-select-sm" id="filter-action" name="action">
+                    <option value="">any</option>
+                    {% for action in filterOptions.actions %}
+                        <option value="{{ action }}"{% if filters.action == action %} selected{% endif %}>{{ action }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-sm-12 col-lg-2">
+                <label for="filter-text" class="form-label">Text</label>
+                <input type="search" class="form-control form-control-sm" id="filter-text" name="text"
+                       value="{{ filters.text }}" placeholder="action, ID or details">
+            </div>
+            <div class="col-sm-6 col-lg-1">
+                <label for="filter-from" class="form-label">From</label>
+                <input type="datetime-local" class="form-control form-control-sm" id="filter-from" name="from"
+                       value="{{ filters.from }}">
+            </div>
+            <div class="col-sm-6 col-lg-1">
+                <label for="filter-to" class="form-label">To</label>
+                <input type="datetime-local" class="form-control form-control-sm" id="filter-to" name="to"
+                       value="{{ filters.to }}">
+            </div>
+            <div class="col-lg-1 d-flex gap-1">
+                <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter"></i> Filter</button>
+                {% if hasFilters %}
+                    <a href="{{ path('jury_auditlog') }}" class="btn btn-sm btn-outline-secondary" title="Clear the filters">
+                        <i class="fas fa-times"></i>
+                    </a>
+                {% endif %}
+            </div>
+        </div>
+    </form>
+
+    <p class="text-muted small">
+        {{ total }} {{ total == 1 ? 'entry' : 'entries' }}{% if hasFilters %} match the filters{% endif %}.
+    </p>
+
     {% if maxPages > 1 %}
     <ul class="pagination pagination-sm">
         <li class="page-item{{ showAll or thisPage == 1 ? ' disabled' }}">
-            <a class="page-link" href="{{ path('jury_auditlog', {page: thisPage - 1 < 1 ? 1 : thisPage - 1}) }}">«</a>
+            <a class="page-link" href="{{ path('jury_auditlog', activeFilters | merge({page: thisPage - 1 < 1 ? 1 : thisPage - 1})) }}">«</a>
         </li>
 
         {% for i in 1..maxPages %}
         <li class="page-item{{ not showAll and thisPage == i ? ' active' }}">
-            <a class="page-link" href="{{ path('jury_auditlog', {page: i}) }}">{{ i }}</a>
+            <a class="page-link" href="{{ path('jury_auditlog', activeFilters | merge({page: i})) }}">{{ i }}</a>
         </li>
         {% endfor %}
 
         <li class="page-item{{ showAll or thisPage == maxPages ? ' disabled' }}">
-            <a class="page-link" href="{{ path('jury_auditlog', {page: thisPage + 1 <= maxPages ? thisPage + 1 : thisPage}) }}">»</a>
+            <a class="page-link" href="{{ path('jury_auditlog', activeFilters | merge({page: thisPage + 1 <= maxPages ? thisPage + 1 : thisPage})) }}">»</a>
         </li>
 
         <li class="page-item{{ showAll ? ' active' }}">
-            <a class="page-link" href="{{ path('jury_auditlog', {showAll: true}) }}">show all</a>
+            <a class="page-link" href="{{ path('jury_auditlog', activeFilters | merge({showAll: true})) }}">show all</a>
         </li>
     </ul>
     {% endif %}
