@@ -21,6 +21,8 @@ class ActivityLogTest extends BaseTestCase
     {
         parent::setUp();
         $this->em = static::getContainer()->get(EntityManagerInterface::class);
+        // The fork first redirects team pages to put the contest in the URL (?cid=...).
+        $this->client->followRedirects();
     }
 
     /** The problem's ID, with its first test case made a sample so it has samples to download. */
