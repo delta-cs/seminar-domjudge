@@ -117,6 +117,9 @@ class ProblemControllerTest extends JuryControllerTestCase
         $form = $crawler->selectButton('Submit all changes')->form();
         $form['hint[1]'] = '  Mind the precision.  ';
         $this->client->submit($form);
+        self::assertResponseRedirects("/jury/problems/$probId/testcases");
+        $this->client->followRedirect();
+        self::assertSelectorTextContains('body', 'Updated hint of testcase 1');
 
         $em->clear();
         $testcases = $em->getRepository(Testcase::class)->findBy(['problem' => $probId], ['ranknumber' => 'ASC']);
