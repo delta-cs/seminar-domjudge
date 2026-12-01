@@ -114,7 +114,7 @@ jobs:
     container:
       # Our CI image (docker/ci): Ubuntu 26.04 and PHP 8.5, as production. The package is
       # private, so the job logs in with its own token (packages: read).
-      image: &ci-image ghcr.io/delta-cs/seminar-ci:0.7.0@sha256:0538b39a615499a0655fd4b71df8b1b0395bd20270e86f8b5b0876b4bc67dd0e
+      image: &ci-image ghcr.io/delta-cs/seminar-ci:0.7.1@sha256:54846fcf70f0cb3ddde6698407585206762077b7c15117575ba7773a0f52ac66
       credentials: &ci-credentials
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -469,11 +469,9 @@ jobs:
         env:
           judgehost_tmpdir: /tmp
           judgehost_judgedir: /tmp
-        # The test's process limit (-p) counts every process of the run user's uid on the host,
-        # and the CI image's uid 1001 is the runner's own user there: give it an unused one.
         run: |
           sudo groupadd -f domjudge-run-0
-          sudo usermod -u 62860 -g domjudge-run-0 domjudge-run-0
+          sudo usermod -g domjudge-run-0 domjudge-run-0
           mkdir -p /opt/domjudge/judgehost/tmp/
           make test
 
