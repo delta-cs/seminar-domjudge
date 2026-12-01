@@ -85,11 +85,23 @@
                         </div></td>
                     {% endif %}
                     <td class="testdesc">
-                        <span class="testcase-description">{{ testcase.description(true) | descriptionExpand }}</span>
-                        {% if allowEdit %}
-                            <textarea class="d-none form-control testcase-description-field" name="description[{{ testcase.rank }}]">{{ testcase.description(true) }}</textarea>
-                            <button type="button" class="float-end testcase-edit-description btn btn-secondary btn-sm">Edit</button>
-                        {% endif %}
+                        <div>
+                            <span class="testcase-description">{{ testcase.description(true) | descriptionExpand }}</span>
+                            {% if allowEdit %}
+                                <textarea class="d-none form-control testcase-description-field" name="description[{{ testcase.rank }}]">{{ testcase.description(true) }}</textarea>
+                                <button type="button" class="float-end testcase-edit-description btn btn-secondary btn-sm">Edit</button>
+                            {% endif %}
+                        </div>
+                        {# Shown to teams whose submission fails this testcase (#142). #}
+                        <div class="mt-1 small" title="Hint for teams whose submission fails this testcase">
+                            <i class="fas fa-lightbulb text-warning"></i>
+                            <span class="testcase-description testcase-hint">{{ testcase.hint | default('') }}</span>
+                            {% if allowEdit %}
+                                <textarea class="d-none form-control testcase-description-field" name="hint[{{ testcase.rank }}]"
+                                          placeholder="Hint for teams that fail this testcase">{{ testcase.hint }}</textarea>
+                                <button type="button" class="float-end testcase-edit-description btn btn-outline-secondary btn-sm">Edit hint</button>
+                            {% endif %}
+                        </div>
                     </td>
                     <td rowspan="2">
                         <select name="group[{{ testcase.rank }}]" class="form-control">
@@ -248,11 +260,12 @@
                 if ($description.hasClass('d-none')) {
                     $description.removeClass('d-none');
                     $descriptionInput.addClass('d-none');
-                    $button.text('Edit');
+                    $button.text($button.data('label') || 'Edit');
                     $descriptionInput.val($description.text());
                 } else {
                     $description.addClass('d-none');
                     $descriptionInput.removeClass('d-none');
+                    $button.data('label', $button.data('label') || $button.text());
                     $button.text('Cancel');
                 }
             });

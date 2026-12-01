@@ -52,6 +52,26 @@
             </div>
         {% endif %}
 
+        {% if sampleTests is defined and sampleTests is not empty %}
+            {# How the submission did on each sample test (#143); hidden tests only get the summary below. #}
+            <div class="p-2" id="sampleTestResults">
+                {{ 'Sample tests:' | trans }}
+                {% for test in sampleTests %}
+                    {% if test.result is null %}
+                        {% set badge, icon, label = 'text-bg-secondary', 'fa-minus', 'not run' | trans %}
+                    {% elseif test.result == 'correct' %}
+                        {% set badge, icon, label = 'text-bg-success', 'fa-check', test.result | trans %}
+                    {% else %}
+                        {% set badge, icon, label = 'text-bg-danger', 'fa-times', test.result | trans %}
+                    {% endif %}
+                    <span class="badge {{ badge }} sample-test-result" title="{{ label }}">
+                        <i class="fas {{ icon }}"></i> {{ loop.index }}
+                        <span class="visually-hidden">{{ label }}</span>
+                    </span>
+                {% endfor %}
+            </div>
+        {% endif %}
+
         {% if hiddenTests is defined and hiddenTests is not null %}
             {% set notRunNote = hiddenTests.notRun > 0
                 ? ' ' ~ ('%count% did not run, because judging stopped at the first failed test.' | trans({'%count%': hiddenTests.notRun}))
@@ -72,6 +92,50 @@
                     {{ 'Hidden tests: <b>%passed% of %total%</b> passed.' | trans({'%passed%': hiddenTests.passed, '%total%': hiddenTests.total}) | raw }}{{ notRunNote }}
                 {% endif %}
             </div>
+        {% endif %}
+
+        {% if hints is defined and hints is not empty %}
+            {# Hints for the tests the submission failed (#142); revealed on click unless shown right away. #}
+            <div class="p-2" id="testcaseHints">
+                <h6 class="mb-1"><i class="fas fa-lightbulb text-warning"></i> {{ 'Hints' | trans }}</h6>
+                <ul class="list-unstyled mb-0">
+                    {% for hint in hints %}
+                        <li class="mb-1">
+                            {% if hint.sample %}
+                                {{ 'Sample test %number%:' | trans({'%number%': hint.sampleNumber}) }}
+                            {% else %}
+                                {{ 'A hidden test:' | trans }}
+                            {% endif %}
+                            {% if hint.hint is not null %}
+                                <span class="testcase-hint">{{ hint.hint }}</span>
+                            {% else %}
+                                <button type="button" class="btn btn-sm btn-outline-secondary py-0"
+                                        data-hint-url="{{ path('team_submission_hint', {'submitId': judging.submission.submitid, 'testcaseId': hint.testcaseId}) }}">
+                                    {{ 'Show hint' | trans }}
+                                </button>
+                            {% endif %}
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <script>
+                // Bound here as the page can also arrive in a modal; data-bound avoids binding twice.
+                document.querySelectorAll('[data-hint-url]:not([data-bound])').forEach(function (button) {
+                    button.dataset.bound = '1';
+                    button.addEventListener('click', function () {
+                        button.disabled = true;
+                        fetch(button.dataset.hintUrl, {method: 'POST', headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                            .then(function (response) { return response.ok ? response.json() : Promise.reject(); })
+                            .then(function (data) {
+                                var text = document.createElement('span');
+                                text.className = 'testcase-hint';
+                                text.textContent = data.hint;
+                                button.replaceWith(text);
+                            })
+                            .catch(function () { button.disabled = false; });
+                    });
+                });
+            </script>
         {% endif %}
 
         {% if judging.pointsScored is not null %}

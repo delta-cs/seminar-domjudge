@@ -606,6 +606,12 @@ class ProblemController extends BaseController
                     $messages[] = sprintf('Updated description of testcase %d ', $rank);
                 }
 
+                $newHint = $request->request->all('hint')[$rank] ?? null;
+                if ($newHint !== null && trim($newHint) !== ($testcase->getHint() ?? '')) {
+                    $testcase->setHint($newHint);
+                    $messages[] = sprintf('Updated hint of testcase %d ', $rank);
+                }
+
                 $newGroupId = intval($request->request->all('group')[$rank]);
                 $oldGroupId = $testcase->getTestcaseGroup() === null ? -1 : $testcase->getTestcaseGroup()->getTestcasegroupid();
                 if ($oldGroupId !== $newGroupId) {

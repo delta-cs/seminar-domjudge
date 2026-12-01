@@ -6,6 +6,7 @@ use App\DataFixtures\Test\AddProblemAttachmentFixture;
 use App\Entity\Contest;
 use App\Entity\Problem;
 use App\Entity\ProblemAttachment;
+use App\Entity\Testcase;
 use App\Entity\ContestProblem;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DomCrawler\Crawler;
@@ -96,6 +97,31 @@ class ProblemControllerTest extends JuryControllerTestCase
         $links = $this->getCurrentCrawler()->filter('a[title^="delete testcase"]');
         self::assertGreaterThan(0, $links->count());
         $links->each(fn(Crawler $link) => self::assertStringStartsWith('return confirm(', (string)$link->attr('onclick')));
+    }
+
+    /**
+     * The jury sets a testcase's hint for teams that fail it (#142) on the testcases page.
+     */
+    public function testEditTestcaseHint(): void
+    {
+        $this->roles = ['admin'];
+        $this->logOut();
+        $this->logIn();
+
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $problem = $em->getRepository(Problem::class)->findOneBy(['externalid' => 'fltcmp']);
+        $probId = $problem->getProbid();
+
+        $crawler = $this->client->request('GET', "/jury/problems/$probId/testcases");
+        $form = $crawler->selectButton('Submit all changes')->form();
+        $form['hint[1]'] = '  Mind the precision.  ';
+        $this->client->submit($form);
+
+        $em->clear();
+        $testcases = $em->getRepository(Testcase::class)->findBy(['problem' => $probId], ['ranknumber' => 'ASC']);
+        self::assertSame('Mind the precision.', $testcases[0]->getHint());
+        self::assertNull($testcases[1]->getHint());
     }
 
     /**

@@ -57,6 +57,10 @@ class Testcase
 
     private ?string $description_as_string = null;
 
+    #[ORM\Column(type: 'text', nullable: true, options: ['comment' => 'Hint for teams whose submission fails this testcase'])]
+    #[Serializer\Exclude]
+    private ?string $hint = null;
+
     #[ORM\Column(
         nullable: true,
         options: ['comment' => 'Original basename of the input file.', 'default' => null]
@@ -192,6 +196,19 @@ class Testcase
             return $this->description_as_string;
         }
         return $this->description;
+    }
+
+    /** A hint for teams whose submission fails this testcase (#142); empty means none. */
+    public function setHint(?string $hint): Testcase
+    {
+        $hint = $hint === null ? null : trim($hint);
+        $this->hint = $hint === '' ? null : $hint;
+        return $this;
+    }
+
+    public function getHint(): ?string
+    {
+        return $this->hint;
     }
 
     public function setOrigInputFilename(string $origInputFilename): Testcase
