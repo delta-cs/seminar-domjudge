@@ -3,6 +3,7 @@
 namespace App\Tests\Unit\Controller\Team;
 
 use App\Entity\AuditLog;
+use App\Entity\Language;
 use App\Entity\Problem;
 use App\Tests\Unit\BaseTestCase;
 use App\Utils\Utils;
@@ -76,6 +77,12 @@ class ActivityLogTest extends BaseTestCase
     public function testOpeningTheEditorIsLoggedWithTheLanguage(): void
     {
         $probId = $this->problemId('hello');
+        // The editor needs a starting point; without one it sends the team back to the
+        // referring page, which for the test client following redirects is the editor itself.
+        $this->em->getRepository(Language::class)->find('c')
+            ->setDefaultEditorTemplateFilename('main.c')
+            ->setDefaultEditorTemplateContent("int main(void) {\n    return 0;\n}\n");
+        $this->em->flush();
         $this->logIn();
 
         // The fork first redirects to put the contest in the URL and its cookie; follow that,
