@@ -159,7 +159,7 @@ read_dbpasswords()
 	# subshell and then variables are not retained in the original shell.
 	while read -r role host db user passwd port dummy; do
 		# Skip lines beginning with a '#'
-		[ "x$role" != "x${role###}" ] && continue
+		[ "$role" != "${role###}" ] && continue
 		domjudge_DBHOST=$host
 		domjudge_DBPORT=$port
 		domjudge_DBNAME=$db
