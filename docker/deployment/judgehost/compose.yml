@@ -17,6 +17,8 @@ x-judgehost: &judgehost
   volumes:
     - /sys/fs/cgroup:/sys/fs/cgroup
 
+# Each daemon runs submissions under its own uid (RUN_USER_UID_GID): a process limit counts every
+# process of a uid on the machine, so with one shared uid the judges would count each other's.
 x-environment: &environment
   CONTAINER_TIMEZONE: ${CONTAINER_TIMEZONE:-Europe/Prague}
   # The domserver as this machine reaches it, with a trailing slash.
@@ -30,21 +32,25 @@ services:
     environment:
       <<: *environment
       DAEMON_ID: 1
+      RUN_USER_UID_GID: 62861
 
   judgehost-2:
     <<: *judgehost
     environment:
       <<: *environment
       DAEMON_ID: 2
+      RUN_USER_UID_GID: 62862
 
   judgehost-3:
     <<: *judgehost
     environment:
       <<: *environment
       DAEMON_ID: 3
+      RUN_USER_UID_GID: 62863
 
   judgehost-4:
     <<: *judgehost
     environment:
       <<: *environment
       DAEMON_ID: 4
+      RUN_USER_UID_GID: 62864
