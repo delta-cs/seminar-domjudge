@@ -22,7 +22,7 @@ services:
       # If you have a database dump, you can mount it here
       # - ./database.sql.gz:/docker-entrypoint-initdb.d/database.sql.gz
   domjudge:
-    image: ghcr.io/delta-cs/seminar-domjudge-contributor:0.7.0
+    image: ghcr.io/delta-cs/seminar-domjudge-contributor:0.7.1
     hostname: domjudge-contributor
     volumes:
       - /sys/fs/cgroup:/sys/fs/cgroup
