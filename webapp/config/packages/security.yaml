@@ -70,6 +70,11 @@ security:
                 check_path: login
                 enable_csrf: true
                 use_referer: true
+            # Against password guessing (#92): after this many failed attempts for one username from one
+            # address (and five times as many from one address), wait 15 minutes. A success resets it.
+            login_throttling:
+                max_attempts: '%env(int:LOGIN_MAX_ATTEMPTS)%'
+                interval: '15 minutes'
 
             logout:
                 path:   logout
@@ -80,6 +85,8 @@ security:
         - { path: ^/markdown-preview, roles: IS_AUTHENTICATED_FULLY }
         - { path: ^/login, roles: PUBLIC_ACCESS }
         - { path: ^/register, roles: PUBLIC_ACCESS }
+        - { path: ^/forgot-password, roles: PUBLIC_ACCESS }
+        - { path: ^/reset-password, roles: PUBLIC_ACCESS }
         - { path: ^/public, roles: PUBLIC_ACCESS }
         - { path: ^/blog, roles: PUBLIC_ACCESS }
         - { path: ^/help, roles: PUBLIC_ACCESS }

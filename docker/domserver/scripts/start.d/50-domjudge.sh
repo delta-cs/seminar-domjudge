@@ -56,6 +56,25 @@ else
 	echo "TRUSTED_PROXIES=${SYMFONY_TRUSTED_PROXIES}" >> webapp/.env.local
 fi
 
+# Sending email, for a forgotten password (#95). Like TRUSTED_PROXIES, these go into .env.local, single
+# quoted, as .env files take such values literally (the DSN holds the SMTP password: use MAILER_DSN_FILE
+# for a secret). Without MAILER_DSN, sending stays off.
+set_env_local() {
+	if [[ "$2" == *"'"* ]]; then
+		echo "[!!] $1 must not contain a single quote"
+		exit 1
+	fi
+	touch webapp/.env.local
+	grep -v "^$1=" webapp/.env.local > webapp/.env.local.new || true
+	echo "$1='$2'" >> webapp/.env.local.new
+	mv webapp/.env.local.new webapp/.env.local
+}
+set_env_local MAILER_DSN "$(file_or_env MAILER_DSN)"
+set_env_local MAILER_FROM "$(file_or_env MAILER_FROM)"
+if [[ -z "$(file_or_env MAILER_DSN)" ]]; then
+	set_env_local MAILER_DSN 'null://null'
+fi
+
 NGINX_CONFIG_FILE=/etc/nginx/snippets/domjudge-inner
 
 # Set up BaseURL

@@ -35,6 +35,9 @@ use Symfony\Component\Validator\Context\ExecutionContext;
 
 class UserRegistrationType extends AbstractType
 {
+    /** The field only bots fill in (#92). */
+    final public const HONEYPOT = 'website';
+
     public function __construct(
         protected readonly DOMJudgeService $dj,
         protected readonly ConfigurationService $config,
@@ -201,6 +204,14 @@ class UserRegistrationType extends AbstractType
                     ],
                 ],
                 'mapped' => false,
+            ])
+            // A trap for bots (#92): people do not see this field, bots fill it in.
+            ->add(self::HONEYPOT, TextType::class, [
+                'mapped' => false,
+                'required' => false,
+                'label' => 'Leave this field empty',
+                'row_attr' => ['class' => 'visually-hidden', 'aria-hidden' => 'true'],
+                'attr' => ['tabindex' => '-1', 'autocomplete' => 'off'],
             ])
             ->add('submit', SubmitType::class, [
                 'label' => 'Register',

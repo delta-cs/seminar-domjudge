@@ -25,6 +25,9 @@ services:
       # PHP-FPM keeps this many workers running; each may use up to the memory limit.
       FPM_MAX_CHILDREN: ${FPM_MAX_CHILDREN:-12}
       FPM_MEMORY_LIMIT: ${FPM_MEMORY_LIMIT:-512M}
+      # Sending email, for a forgotten password; empty: off.
+      MAILER_DSN: ${MAILER_DSN:-}
+      MAILER_FROM: ${MAILER_FROM:-}
 
   database:
     image: mysql:8.4.13
