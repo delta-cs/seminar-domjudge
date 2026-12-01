@@ -4,4 +4,9 @@
         <a href="{{ path('public_authors') }}">{{ 'Who is behind Pardubický Hacker?' | trans }}</a>
         {{ 'A community of students, graduates and teachers of <span class="d-inline-block">DELTA - Secondary</span> School of Computer Science and Economics, Pardubice. The project was supported by <span class="d-inline-block">the Czech Ministry of Education (MŠMT) and NPI ČR</span>.' | trans | raw }}
     </p>
+    {% if google_analytics_tracking_id is not empty or hotjar_tracking_id is not empty %}
+        <p class="small">
+            <a href="#" data-cookie-settings>{{ 'Cookie settings' | trans }}</a>
+        </p>
+    {% endif %}
 </footer>

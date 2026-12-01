@@ -1,0 +1,52 @@
+{# Asks before Google Analytics or Hotjar may load (#166); shown until the visitor chooses.
+   The script that loads them is in base.html.twig. #}
+{% if google_analytics_tracking_id is not empty or hotjar_tracking_id is not empty %}
+    {% set services = [
+        google_analytics_tracking_id is not empty ? 'Google Analytics' : null,
+        hotjar_tracking_id is not empty ? 'Hotjar' : null,
+    ] | filter(service => service is not null) | join(' ' ~ ('and' | trans) ~ ' ') %}
+    <div id="cookie-consent" class="cookie-consent card shadow d-none" role="dialog" aria-live="polite"
+         aria-label="{{ 'Cookies' | trans }}">
+        <div class="card-body">
+            <p class="mb-2">
+                {{ 'This site uses cookies that are needed for logging in and for the site to work. With your consent, we also use %services% to see how the site is used and to improve it.' | trans({'%services%': services}) }}
+            </p>
+            <button type="button" class="btn btn-sm btn-primary" data-cookie-consent="accept">
+                {{ 'Accept analytics' | trans }}
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-cookie-consent="necessary">
+                {{ 'Only necessary' | trans }}
+            </button>
+        </div>
+    </div>
+    <style>
+        .cookie-consent {
+            position: fixed;
+            bottom: 1rem;
+            left: 1rem;
+            right: 1rem;
+            max-width: 32rem;
+            z-index: 1080;
+        }
+    </style>
+    <script>
+        (function () {
+            var banner = document.getElementById('cookie-consent');
+            if (!window.domjudgeAnalytics.choice()) {
+                banner.classList.remove('d-none');
+            }
+            banner.querySelectorAll('[data-cookie-consent]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    window.domjudgeAnalytics.decide(button.dataset.cookieConsent === 'accept');
+                    banner.classList.add('d-none');
+                });
+            });
+            document.querySelectorAll('[data-cookie-settings]').forEach(function (link) {
+                link.addEventListener('click', function (event) {
+                    event.preventDefault();
+                    banner.classList.remove('d-none');
+                });
+            });
+        })();
+    </script>
+{% endif %}

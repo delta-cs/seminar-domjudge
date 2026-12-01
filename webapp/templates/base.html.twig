@@ -60,29 +60,79 @@
         <link rel="stylesheet" href="{{ asset('css/custom/' ~ file) }}">
     {% endfor %}
 
-    {% if google_analytics_tracking_id is not empty %}
-        <!-- Google tag (gtag.js) -->
-        <script async src="https://www.googletagmanager.com/gtag/js?id={{ google_analytics_tracking_id }}"></script>
+    {% if google_analytics_tracking_id is not empty or hotjar_tracking_id is not empty %}
         <script>
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            gtag('js', new Date());
+            // Google Analytics and Hotjar set cookies that are not needed for the site to work, so they
+            // only load once the visitor agrees (#166). The choice is kept in the domjudge_consent cookie;
+            // see partials/cookie_consent.html.twig for the banner.
+            window.domjudgeAnalytics = (function () {
+                var gaId = {{ google_analytics_tracking_id | json_encode | raw }};
+                var hjId = {{ hotjar_tracking_id | json_encode | raw }};
+                var loaded = false;
 
-            gtag('config', '{{ google_analytics_tracking_id }}');
-        </script>
-    {% endif %}
+                function choice() {
+                    var match = document.cookie.match(/(?:^|;\s*)domjudge_consent=([^;]*)/);
+                    return match ? match[1] : null;
+                }
 
-    {% if hotjar_tracking_id is not empty %}
-        <!-- Hotjar Tracking -->
-        <script>
-            (function(h,o,t,j,a,r){
-                h.hj=h.hj||function(){(h.hj.q=h.hj.q||[]).push(arguments)};
-                h._hjSettings={hjid:{{ hotjar_tracking_id }},hjsv:6};
-                a=o.getElementsByTagName('head')[0];
-                r=o.createElement('script');r.async=1;
-                r.src=t+h._hjSettings.hjid+j+h._hjSettings.hjsv;
-                a.appendChild(r);
-            })(window,document,'https://static.hotjar.com/c/hotjar-','.js?sv=');
+                function load() {
+                    if (loaded) {
+                        return;
+                    }
+                    loaded = true;
+                    if (gaId) {
+                        var ga = document.createElement('script');
+                        ga.async = true;
+                        ga.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaId);
+                        document.head.appendChild(ga);
+                        window.dataLayer = window.dataLayer || [];
+                        window.gtag = function () { dataLayer.push(arguments); };
+                        gtag('js', new Date());
+                        gtag('config', gaId);
+                    }
+                    if (hjId) {
+                        (function (h, o, t, j, a, r) {
+                            h.hj = h.hj || function () { (h.hj.q = h.hj.q || []).push(arguments); };
+                            h._hjSettings = {hjid: Number(hjId), hjsv: 6};
+                            a = o.getElementsByTagName('head')[0];
+                            r = o.createElement('script'); r.async = 1;
+                            r.src = t + h._hjSettings.hjid + j + h._hjSettings.hjsv;
+                            a.appendChild(r);
+                        })(window, document, 'https://static.hotjar.com/c/hotjar-', '.js?sv=');
+                    }
+                }
+
+                // Remove what the trackers stored, on this host and its parent domains.
+                function clear() {
+                    var parts = location.hostname.split('.');
+                    document.cookie.split(';').forEach(function (cookie) {
+                        var name = cookie.split('=')[0].trim();
+                        if (!/^(_ga|_gid|_gat|_hj)/.test(name)) {
+                            return;
+                        }
+                        for (var i = 0; i < parts.length - 1; i++) {
+                            var domain = parts.slice(i).join('.');
+                            document.cookie = name + '=; max-age=0; path=/; domain=' + domain;
+                        }
+                        document.cookie = name + '=; max-age=0; path=/';
+                    });
+                }
+
+                function decide(accepted) {
+                    document.cookie = 'domjudge_consent=' + (accepted ? 'accepted' : 'necessary')
+                        + '; max-age=' + (180 * 24 * 3600) + '; path=/; SameSite=Lax';
+                    if (accepted) {
+                        load();
+                    } else {
+                        clear();
+                    }
+                }
+
+                if (choice() === 'accepted') {
+                    load();
+                }
+                return {choice: choice, decide: decide};
+            })();
         </script>
     {% endif %}
 </head>
@@ -123,6 +173,7 @@
 </script>
 {% block footer %}
     {% include 'partials/footer.html.twig' %}
+    {% include 'partials/cookie_consent.html.twig' %}
 {% endblock %}
 {% block extrafooter %}{% endblock %}
 </body>
