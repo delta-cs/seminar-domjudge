@@ -97,6 +97,11 @@ class EditorController extends BaseController
             return $this->redirectToRoute('team_problems', ['cid' => $contest->getCid()]);
         }
 
+        if ($request->isMethod('GET')) {
+            $this->dj->auditlogActivity('problem', $problem->getProbid(), 'opened editor',
+                $language->getLangid(), $contest->getCid());
+        }
+
         /** @var Submission|null $submission */
         $submission = $this->getLatestSubmission($team, $problem, $language, $contest);
 

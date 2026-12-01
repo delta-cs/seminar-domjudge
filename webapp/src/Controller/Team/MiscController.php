@@ -258,7 +258,9 @@ class MiscController extends BaseController
         if (!$contest->getFreezeData()->started()) {
             throw new NotFoundHttpException('Contest text not found or not available');
         }
-        return $contest->getContestProblemsetStreamedResponse();
+        $response = $contest->getContestProblemsetStreamedResponse();
+        $this->dj->auditlogActivity('contest', $contest->getCid(), 'downloaded problem set', null, $contest->getCid());
+        return $response;
     }
 
     private function checkForSendingWelcomeMessage(int $contestId): void

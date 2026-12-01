@@ -6,6 +6,7 @@ use App\Controller\BaseController;
 use App\Entity\Clarification;
 use App\Entity\Contest;
 use App\Entity\ContestProblem;
+use App\Entity\ProblemAttachment;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
@@ -75,7 +76,9 @@ class ProblemController extends BaseController
             $problem = $contestProblem->getProblem();
 
             try {
-                return $problem->getProblemStatementStreamedResponse();
+                $response = $problem->getProblemStatementStreamedResponse();
+                $this->dj->auditlogActivity('problem', $probId, 'viewed statement', null, $contest->getCid());
+                return $response;
             } catch (BadRequestHttpException $e) {
                 $this->addFlash('danger', $e->getMessage());
                 return $this->redirectToRoute('team_problems');
@@ -89,18 +92,26 @@ class ProblemController extends BaseController
     #[Route(path: '/{probId<\d+>}/attachment/{attachmentId<\d+>}', name: 'team_problem_attachment')]
     public function attachmentAction(int $probId, int $attachmentId): StreamedResponse
     {
-        return $this->getBinaryFile($probId, fn(
+        return $this->getBinaryFile($probId, function (
             int $probId,
             Contest $contest,
             ContestProblem $contestProblem
-        ) => $this->dj->getAttachmentStreamedResponse($contestProblem, $attachmentId));
+        ) use ($attachmentId) {
+            $response = $this->dj->getAttachmentStreamedResponse($contestProblem, $attachmentId);
+            $attachment = $this->em->getRepository(ProblemAttachment::class)->find($attachmentId);
+            $this->dj->auditlogActivity('problem', $probId, 'downloaded attachment',
+                $attachment?->getName(), $contest->getCid());
+            return $response;
+        });
     }
 
     #[Route(path: '/{probId<\d+>}/samples.zip', name: 'team_problem_sample_zip')]
     public function sampleZipAction(int $probId): StreamedResponse
     {
         return $this->getBinaryFile($probId, function (int $probId, Contest $contest, ContestProblem $contestProblem) {
-            return $this->dj->getSamplesZipStreamedResponse($contestProblem);
+            $response = $this->dj->getSamplesZipStreamedResponse($contestProblem);
+            $this->dj->auditlogActivity('problem', $probId, 'downloaded samples', null, $contest->getCid());
+            return $response;
         });
     }
 
