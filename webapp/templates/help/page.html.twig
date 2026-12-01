@@ -13,9 +13,44 @@
         </p>
         <div class="accordion">
             {# The partials are prose: the base file is English, the Czech copy sits next to it (*.cs.html.twig). #}
-            {% for part in ['visitors', 'registration', 'forgotten_password', 'problemset', 'submissions', 'scoreboard', 'communication'] %}
+            {% for part in ['visitors', 'registration', 'forgotten_password', 'problemset', 'submissions', 'editor', 'scoreboard', 'communication'] %}
                 {% include ['help/partials/' ~ part ~ '.' ~ app.request.locale ~ '.html.twig', 'help/partials/' ~ part ~ '.html.twig'] %}
             {% endfor %}
         </div>
     </div>
+{% endblock %}
+
+{% block extrafooter %}
+    {{ parent() }}
+    <script>
+        // A link to a section (/help#registration) opens it and scrolls to it (#13).
+        (function () {
+            function openFromHash() {
+                var id = decodeURIComponent(window.location.hash.substring(1));
+                var section = id && document.getElementById(id);
+                if (!section || !section.classList.contains('help-section')) {
+                    return;
+                }
+                bootstrap.Collapse.getOrCreateInstance(section.querySelector('.collapse'), {toggle: false}).show();
+                section.scrollIntoView({block: 'start'});
+            }
+            document.querySelectorAll('.help-anchor').forEach(function (anchor) {
+                anchor.addEventListener('click', function () {
+                    // The browser follows the link (and opens the section); also copy it, where allowed.
+                    if (navigator.clipboard) {
+                        navigator.clipboard.writeText(anchor.href).then(function () {
+                            anchor.title = {{ 'Link copied' | trans | json_encode | raw }};
+                            bootstrap.Tooltip.getOrCreateInstance(anchor, {trigger: 'manual'}).show();
+                            setTimeout(function () {
+                                bootstrap.Tooltip.getOrCreateInstance(anchor).dispose();
+                                anchor.title = {{ 'Copy a link to this section' | trans | json_encode | raw }};
+                            }, 1500);
+                        }, function () {});
+                    }
+                });
+            });
+            window.addEventListener('hashchange', openFromHash);
+            openFromHash();
+        })();
+    </script>
 {% endblock %}

@@ -1,0 +1,39 @@
+{% extends 'help/partials/base.html.twig' %}
+
+{% set id = 'Editor' %}
+
+{% block header %}
+    Online editor
+{% endblock %}
+
+{% block body %}
+    <p>
+        You can write and submit your solution right in the browser, without installing anything.
+        On the Problemset page, choose <b>Open in online editor</b> on a problem and pick the language.
+    </p>
+    <ul>
+        <li>
+            <b>Problem</b> shows the problem statement next to your code.
+        </li>
+        <li>
+            <b>Save</b> (or <kbd>Ctrl</kbd>+<kbd>S</kbd>) stores your code without judging it, so you can come back to it
+            later, also from another computer.
+        </li>
+        <li>
+            <b>Save &amp; Submit</b> stores the code and sends it for judging. The result appears below the editor and
+            refreshes by itself.
+        </li>
+        <li>
+            <b>Revisions</b> lists everything you saved or submitted. You can view an older version, compare it with
+            your current code, and load it back into the editor.
+        </li>
+    </ul>
+    <p>
+        While you type, the editor keeps a draft in your browser. If the page closes before you save, the draft is
+        offered when you open the editor again. The draft stays only in that browser: save to keep your code for good.
+    </p>
+    <p>
+        If the editor does not open for a language, that problem has no starting code prepared for it; choose another
+        language or submit a file with the green <b>Submit</b> button.
+    </p>
+{% endblock %}

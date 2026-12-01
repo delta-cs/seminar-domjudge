@@ -14,6 +14,22 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
 
+    {# For search engines and link previews (#85). Pages can set their own description. #}
+    {%- set meta_description -%}
+        {%- block meta_description -%}
+            {{ 'Programming problems with automatic judging: solve them in C, C++, Java, Python and other languages, and see how you compare with others.' | trans }}
+        {%- endblock -%}
+    {%- endset %}
+    <meta name="description" content="{{ meta_description | striptags | trim }}">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="{{ website_title }}">
+    <meta property="og:title" content="{{ block('title') | striptags | trim }}">
+    <meta property="og:description" content="{{ meta_description | striptags | trim }}">
+    <meta property="og:url" content="{{ app.request.schemeAndHttpHost ~ app.request.baseUrl ~ app.request.pathInfo }}">
+    <meta property="og:image" content="{{ absolute_url(asset('web-app-manifest-512x512.png')) }}">
+    <meta property="og:locale" content="{{ app.request.locale == 'cs' ? 'cs_CZ' : 'en_US' }}">
+    <meta name="twitter:card" content="summary">
+
     <link rel="stylesheet" href="{{ asset("css/bootstrap.min.css") }}">
     <link rel="stylesheet" href="{{ asset("css/fontawesome-all.min.css") }}">
     <link rel="stylesheet" href="{{ path('scoreboard_category_color_css') }}">
