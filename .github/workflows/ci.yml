@@ -470,7 +470,8 @@ jobs:
           judgehost_tmpdir: /tmp
           judgehost_judgedir: /tmp
         run: |
-          sudo addgroup domjudge-run-0 && sudo usermod -g domjudge-run-0 domjudge-run-0
+          sudo groupadd -f domjudge-run-0
+          sudo usermod -g domjudge-run-0 domjudge-run-0
           mkdir -p /opt/domjudge/judgehost/tmp/
           make test
 
