@@ -70,10 +70,11 @@ security:
                 check_path: login
                 enable_csrf: true
                 use_referer: true
-            # Against password guessing (#92): after this many failed attempts for one username from one
-            # address (and five times as many from one address), wait 15 minutes. A success resets it.
+            # Against password guessing (#92): after 5 failed attempts for one username from one address
+            # (and 25 from one address), wait 15 minutes. A success resets it. (A fixed number: Symfony
+            # computes the per-address limit from it when building the configuration.)
             login_throttling:
-                max_attempts: '%env(int:LOGIN_MAX_ATTEMPTS)%'
+                max_attempts: 5
                 interval: '15 minutes'
 
             logout:
