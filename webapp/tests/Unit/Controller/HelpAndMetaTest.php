@@ -18,10 +18,9 @@ class HelpAndMetaTest extends BaseTestCase
         $crawler = $this->client->request('GET', '/help');
         self::assertResponseIsSuccessful();
 
-        $sections = $crawler->filter('.help-section');
-        self::assertGreaterThan(5, $sections->count());
-        foreach ($sections as $section) {
-            $anchor = $section->getAttribute('id');
+        $anchors = $crawler->filter('.help-section')->extract(['id']);
+        self::assertGreaterThan(5, count($anchors));
+        foreach ($anchors as $anchor) {
             self::assertMatchesRegularExpression('/^[a-z]+$/', $anchor);
             self::assertCount(1, $crawler->filter("#{$anchor} a.help-anchor[href=\"#{$anchor}\"]"));
         }
