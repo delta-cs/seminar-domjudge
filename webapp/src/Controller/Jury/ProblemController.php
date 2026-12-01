@@ -612,7 +612,8 @@ class ProblemController extends BaseController
                     $messages[] = sprintf('Updated hint of testcase %d ', $rank);
                 }
 
-                $newGroupId = intval($request->request->all('group')[$rank]);
+                // Without testcase groups the select has no options, and the browser sends nothing.
+                $newGroupId = intval($request->request->all('group')[$rank] ?? -1);
                 $oldGroupId = $testcase->getTestcaseGroup() === null ? -1 : $testcase->getTestcaseGroup()->getTestcasegroupid();
                 if ($oldGroupId !== $newGroupId) {
                     $newGroup = $newGroupId === -1 ? null : $this->em->getRepository(TestcaseGroup::class)->find($newGroupId);
