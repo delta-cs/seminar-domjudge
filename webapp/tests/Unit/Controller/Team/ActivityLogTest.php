@@ -3,6 +3,7 @@
 namespace App\Tests\Unit\Controller\Team;
 
 use App\Entity\AuditLog;
+use App\Entity\Contest;
 use App\Entity\Problem;
 use App\Tests\Unit\BaseTestCase;
 use App\Utils\Utils;
@@ -21,8 +22,6 @@ class ActivityLogTest extends BaseTestCase
     {
         parent::setUp();
         $this->em = static::getContainer()->get(EntityManagerInterface::class);
-        // The fork first redirects team pages to put the contest in the URL (?cid=...).
-        $this->client->followRedirects();
     }
 
     /** The problem's ID, with its first test case made a sample so it has samples to download. */
@@ -78,9 +77,11 @@ class ActivityLogTest extends BaseTestCase
     public function testOpeningTheEditorIsLoggedWithTheLanguage(): void
     {
         $probId = $this->problemId('hello');
+        $cid = $this->em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo'])->getCid();
         $this->logIn();
 
-        $this->client->request('GET', "/team/editor/{$probId}/c");
+        // With the contest in the URL already: the fork otherwise redirects to add it.
+        $this->client->request('GET', "/team/editor/{$probId}/c?cid={$cid}");
         self::assertResponseIsSuccessful();
 
         $entries = $this->entries('opened editor');
