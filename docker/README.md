@@ -207,6 +207,4 @@ indirectly, so C++ that forgot an `#include` no longer compiles; Java 25 has the
 (e.g. `List.getFirst()`); Node.js 26 runs ES modules; Lua's compile check works again (the old
 chroot had no `luac`).
 
-If the packages on ghcr.io are private, log in on the servers first with
-`docker login ghcr.io` (a token with `read:packages`), or make the packages public in the
-organisation's package settings.
+The images are public on ghcr.io, so the servers pull them without logging in.

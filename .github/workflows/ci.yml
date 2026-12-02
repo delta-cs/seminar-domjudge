@@ -29,7 +29,6 @@ concurrency:
 
 permissions:
   contents: read
-  packages: read # the CI image
 
 jobs:
   changes:
@@ -112,12 +111,8 @@ jobs:
     if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     container:
-      # Our CI image (docker/ci): Ubuntu 26.04 and PHP 8.5, as production. The package is
-      # private, so the job logs in with its own token (packages: read).
+      # Our CI image (docker/ci): Ubuntu 26.04 and PHP 8.5, as production. A public package.
       image: &ci-image ghcr.io/delta-cs/seminar-ci:0.7.1@sha256:54846fcf70f0cb3ddde6698407585206762077b7c15117575ba7773a0f52ac66
-      credentials: &ci-credentials
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
     # Every check runs, also after an earlier one failed, so one run reports all problems.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -201,12 +196,10 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      packages: read       # the CI image
       checks: write        # the test results check
       pull-requests: write # the test results comment
     container:
       image: *ci-image
-      credentials: *ci-credentials
     services: &database
       sqlserver:
         image: mariadb:11.8.10
@@ -259,7 +252,6 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: *ci-image
-      credentials: *ci-credentials
     services: *database
     strategy:
       fail-fast: false
@@ -291,7 +283,6 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: *ci-image
-      credentials: *ci-credentials
     services: *database
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -314,7 +305,6 @@ jobs:
     timeout-minutes: 30
     container:
       image: *ci-image
-      credentials: *ci-credentials
       options: --privileged --cgroupns=host --init
     services: *database
     env:
@@ -452,7 +442,6 @@ jobs:
     timeout-minutes: 30
     container:
       image: *ci-image
-      credentials: *ci-credentials
       options: --privileged --cgroupns=host --init
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -482,7 +471,6 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: *ci-image
-      credentials: *ci-credentials
       options: --privileged --cgroupns=host --init
     strategy:
       fail-fast: false
@@ -530,12 +518,10 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: *ci-image
-      credentials: *ci-credentials
       options: --user domjudge
     permissions:
       actions: read
       contents: read
-      packages: read # the CI image
       security-events: write
     strategy:
       fail-fast: false
