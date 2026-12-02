@@ -167,7 +167,8 @@ before, and try it on a copy first.
 
 Tested on a copy of the production database (27 November 2026):
 
-1. Back the database up (`mysqldump`).
+1. Back the database up (`mysqldump`), and copy the blog's images: the `media` volume of the old
+   domserver (`/opt/domjudge/domserver/webapp/public/media`, with `images/blog/...`).
 2. Stop the domserver. Shut MySQL 8.0 down cleanly, slowly for a major upgrade:
    `SET GLOBAL innodb_fast_shutdown = 0;`, then stop the container.
 3. Deploy the domserver with the new images. MySQL 8.4 upgrades the data directory on its first
@@ -177,7 +178,13 @@ Tested on a copy of the production database (27 November 2026):
 4. Deploy the judgehosts with the new `judgehost/compose.yml`: they need the host's cgroup tree
    writable and `cgroup: host` (DOMjudge 9 also supports cgroup v2). Keep the same `JUDGEDAEMON_PASSWORD`:
    it must match the judgehost user's password in the database.
-5. Problems with their own run script that write files for the program (`./..$PATH` in
+5. Move the blog's images into the database: put the copied `images` directory into the new
+   domserver's `media` volume (or anywhere in the container), then run
+   `docker compose exec domserver webapp/bin/console domjudge:blog:import-media`
+   (with `--source <dir>` if elsewhere; `--dry-run` first shows what it would do). It reports any
+   image it cannot find. From then on blog images live in the database and the volume is no longer
+   needed for them.
+6. Problems with their own run script that write files for the program (`./..$PATH` in
    "Rozbalovač" and "Adresářový strom"): DOMjudge 9 puts the program's root one directory
    higher, so these scripts need `./../..$PATH` (Jury → Executables → edit). DOMjudge 9 also
    gives each test case a clean directory, so rejudging such old submissions can give other

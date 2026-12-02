@@ -45,9 +45,15 @@ class BlogPost extends BaseApiEntity
     #[Serializer\SerializedName('subtitle')]
     private string $subtitle;
 
-    #[ORM\Column(type: 'string', name: 'thumbnail_file_name', length: 255, options: ['comment' => 'Thumbnail file name'], nullable: false)]
+    // From before the images moved into the database; read by app:blog:import-media, then cleared.
+    #[ORM\Column(type: 'string', name: 'thumbnail_file_name', length: 255, options: ['comment' => 'Thumbnail file name, from before thumbnails moved into blog_media'], nullable: true)]
     #[Serializer\Exclude]
-    private string $thumbnail_file_name;
+    private ?string $thumbnail_file_name = null;
+
+    #[ORM\ManyToOne(targetEntity: BlogMedia::class)]
+    #[ORM\JoinColumn(name: 'thumbnail_mediaid', referencedColumnName: 'mediaid', nullable: true, onDelete: 'SET NULL')]
+    #[Serializer\Exclude]
+    private ?BlogMedia $thumbnail = null;
 
     #[ORM\Column(type: 'text', length: 4294967295, name: 'body', options: ['comment' => 'Blog post text'], nullable: false)]
     #[Serializer\SerializedName('text')]
@@ -114,14 +120,24 @@ class BlogPost extends BaseApiEntity
         $this->subtitle = $subtitle;
     }
 
-    public function getThumbnailFileName(): string
+    public function getThumbnailFileName(): ?string
     {
         return $this->thumbnail_file_name;
     }
 
-    public function setThumbnailFileName(string $thumbnailFileName): void
+    public function setThumbnailFileName(?string $thumbnailFileName): void
     {
         $this->thumbnail_file_name = $thumbnailFileName;
+    }
+
+    public function getThumbnail(): ?BlogMedia
+    {
+        return $this->thumbnail;
+    }
+
+    public function setThumbnail(?BlogMedia $thumbnail): void
+    {
+        $this->thumbnail = $thumbnail;
     }
 
     public function setAuthor(?string $juryMember): BlogPost

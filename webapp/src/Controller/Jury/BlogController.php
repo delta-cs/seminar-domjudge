@@ -6,9 +6,11 @@ use App\Controller\BaseController;
 use App\Entity\BlogPost;
 use App\Form\Type\BlogPostType;
 use App\Service\ConfigurationService;
+use App\Service\BlogMediaService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
 use Doctrine\ORM\EntityManagerInterface;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\File\Exception\FileException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -25,10 +27,6 @@ use Symfony\Component\String\Slugger\AsciiSlugger;
 #[IsGranted('ROLE_JURY')]
 class BlogController extends BaseController
 {
-    private const EDITORJS_IMAGE_BASE_URL = '/media/cache/resolve/cache/media/images/';
-    private const THUMBNAILS_DIRECTORY = 'blog/thumbnails';
-    private const IN_ARTICLE_IMAGES_DIRECTORY = 'blog/in-article';
-
     private AsciiSlugger $slugger;
 
     public function __construct(
@@ -37,6 +35,7 @@ class BlogController extends BaseController
         KernelInterface $kernel,
         protected readonly ConfigurationService $config,
         protected readonly EventLogService $eventLogService,
+        private readonly BlogMediaService $blogMedia,
     ) {
         parent::__construct($em, $eventLogService, $dj, $kernel);
         $this->slugger = new AsciiSlugger();
@@ -129,19 +128,17 @@ class BlogController extends BaseController
             );
         }
 
+        // Kept in the database, not on disk.
         try {
-            $fileName = $this->saveImage($imageFile, self::IN_ARTICLE_IMAGES_DIRECTORY);
-        } catch (FileException $e) {
-            return new JsonResponse(
-                ['success' => 0, 'error' => 'Error uploading the image.'],
-                Response::HTTP_INTERNAL_SERVER_ERROR
-            );
+            $media = $this->blogMedia->store($imageFile->getContent());
+        } catch (InvalidArgumentException|FileException $e) {
+            return new JsonResponse(['success' => 0, 'error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
 
         return new JsonResponse([
             'success' => 1,
             'file' => [
-                'url' => self::EDITORJS_IMAGE_BASE_URL . $fileName,
+                'url' => $this->blogMedia->url($media),
             ]
         ]);
     }
@@ -181,11 +178,16 @@ class BlogController extends BaseController
             }
 
             if ($form['thumbnail']->getData()) {
-                $thumbnailFileName = $this->saveImage(
-                    $form['thumbnail']->getData(),
-                    self::THUMBNAILS_DIRECTORY
-                );
-                $blogPost->setThumbnailFileName($thumbnailFileName);
+                try {
+                    $blogPost->setThumbnail($this->blogMedia->store($form['thumbnail']->getData()->getContent()));
+                    $blogPost->setThumbnailFileName(null);
+                } catch (InvalidArgumentException $e) {
+                    $this->addFlash('danger', $e->getMessage());
+                    return $this->render('jury/blog_post_send.html.twig', [
+                        'form' => $form,
+                        'action' => $editing ? 'edit' : 'send'
+                    ]);
+                }
             }
 
             $this->em->persist($blogPost);
@@ -219,17 +221,5 @@ class BlogController extends BaseController
         }
 
         return $this->deleteEntities($request, [$blogPost], $this->generateUrl('jury_blog'));
-    }
-
-    private function saveImage(UploadedFile $file, string $directory): string
-    {
-        $fileName = md5(uniqid()) . '.' . $file->guessExtension();
-
-        $file->move(
-            join('/', [(string)$this->getParameter('image_directory'), $directory]),
-            $fileName
-        );
-
-        return join('/', [$directory, $fileName]);
     }
 }

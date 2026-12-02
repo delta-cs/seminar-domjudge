@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Entity\BlogMedia;
 use App\Entity\BlogPost;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
@@ -24,6 +25,7 @@ use Setono\EditorJS\Renderer\BlockRenderer\TableBlockRenderer;
 use Setono\EditorJS\Renderer\Renderer;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\EventListener\AbstractSessionListener;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -78,6 +80,36 @@ class BlogController extends BaseController
             'page' => $page,
             'totalPages' => $totalPages,
         ]);
+    }
+
+    /**
+     * A blog image from the database. The address names the content's hash, so it never changes:
+     * browsers and proxies may keep it for a year.
+     */
+    #[Route('/media/{hash}.{extension}', name: 'blog_media',
+        requirements: ['hash' => '[0-9a-f]{64}', 'extension' => 'png|jpg|gif|webp'], methods: ['GET', 'HEAD'])]
+    public function mediaAction(Request $request, string $hash, string $extension): Response
+    {
+        /** @var BlogMedia|null $media */
+        $media = $this->em->getRepository(BlogMedia::class)->findOneBy(['hash' => $hash]);
+        if (!$media || $media->getExtension() !== $extension) {
+            throw new NotFoundHttpException('No such image.');
+        }
+
+        $response = new Response();
+        // The same for everyone: do not let a logged-in visitor's session make it private.
+        $response->headers->set(AbstractSessionListener::NO_AUTO_CACHE_CONTROL_HEADER, 'true');
+        $response->setEtag($hash);
+        $response->setPublic();
+        $response->setMaxAge(31536000);
+        $response->setImmutable();
+        if ($response->isNotModified($request)) {
+            return $response;
+        }
+        $response->setContent($media->getContent());
+        $response->headers->set('Content-Type', $media->getMimeType());
+        $response->headers->set('X-Content-Type-Options', 'nosniff');
+        return $response;
     }
 
     #[Route("/{slug}", name: "blog_post")]
