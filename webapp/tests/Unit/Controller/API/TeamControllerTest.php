@@ -4,7 +4,6 @@ namespace App\Tests\Unit\Controller\API;
 
 use App\DataFixtures\Test\AddLocationToTeamFixture;
 use App\Entity\Team;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class TeamControllerTest extends BaseTestCase
@@ -46,33 +45,14 @@ class TeamControllerTest extends BaseTestCase
         $object = $this->verifyApiJsonResponse('GET', $url, 200, 'admin');
         self::assertArrayNotHasKey('photo', $object);
 
-        // Now upload a photo
-        $photoFile = __DIR__ . '/../../../../public/images/teams/domjudge.jpg';
-        $photo = new UploadedFile($photoFile, 'domjudge.jpg');
-        $this->verifyApiJsonResponse('POST', $url . '/photo', 204, 'admin', null, ['photo' => $photo]);
+        // Uploading one is refused: they are managed in git (AssetUpdateService::MANAGED_IN_GIT).
+        $file = new UploadedFile(__DIR__ . '/../../../../public/images/teams/domjudge.jpg', 'domjudge.jpg');
+        $response = $this->verifyApiJsonResponse('POST', $url . '/photo', 400, 'admin', null, ['photo' => $file]);
+        self::assertStringContainsString('managed in git', $response['message']);
 
-        // Verify we do have a photo now
-        $object = $this->verifyApiJsonResponse('GET', $url, 200, 'admin');
-        $logoConfig = [
-            [
-                'href'     => "contests/demo/teams/$id/photo",
-                'mime'     => 'image/jpeg',
-                'filename' => 'photo.jpg',
-                'width'    => 320,
-                'height'   => 200,
-            ]
-        ];
-        self::assertSame($logoConfig, $object['photo']);
+        // So is deleting one.
+        $this->verifyApiJsonResponse('DELETE', $url . '/photo', 400, 'admin');
 
-        $this->client->request('GET', '/api' . $url . '/photo');
-        /** @var BinaryFileResponse $response */
-        $response = $this->client->getResponse();
-        self::assertFileEquals($photoFile, $response->getFile()->getRealPath());
-
-        // Delete the logo again
-        $this->verifyApiJsonResponse('DELETE', $url . '/photo', 204, 'admin');
-
-        // Verify we have no banner anymore
         $object = $this->verifyApiJsonResponse('GET', $url, 200, 'admin');
         self::assertArrayNotHasKey('photo', $object);
     }

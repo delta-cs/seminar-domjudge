@@ -177,14 +177,7 @@ class ContestType extends AbstractExternalIdEntityType
             ],
             'help' => 'When disabled, the contest is hidden from teams (even when active) and judging is disabled. Disabling is a quick way to remove access to it without changing any other settings.',
         ]);
-        $builder->add('bannerFile', FileType::class, [
-            'label' => 'Banner',
-            'required' => false,
-        ]);
-        $builder->add('clearBanner', CheckboxType::class, [
-            'label' => 'Delete banner',
-            'required' => false,
-        ]);
+        // The banner is managed in git (images/banners/<external ID>.*), not uploaded here.
         $builder->add('contestProblemsetFile', FileType::class, [
             'label' => 'Problemset document',
             'required' => false,
@@ -224,12 +217,6 @@ class ContestType extends AbstractExternalIdEntityType
             /** @var Contest|null $contest */
             $contest = $event->getData();
             $form = $event->getForm();
-
-            $id = $contest?->getExternalid();
-
-            if (!$contest || !$this->dj->assetPath($id, 'contest')) {
-                $form->remove('clearBanner');
-            }
 
             if ($contest && !$contest->getContestProblemset()) {
                 $form->remove('clearContestProblemset');

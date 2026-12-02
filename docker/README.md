@@ -87,6 +87,26 @@ buildx builder).
 - `deployment/`: Docker Compose files for production, one folder per machine: `domserver/`
   (the web interface and MySQL) and `judgehost/` (four judge daemons).
 
+## Images on the site
+
+The site's visuals live in git and are built into the domserver image, so they are reviewed like
+any other change and survive every update:
+
+| What | File in git |
+|---|---|
+| School (affiliation) logo | `webapp/public/images/affiliations/<external ID>.png` |
+| Team photo | `webapp/public/images/teams/<external ID>.png` |
+| Contest banner | `webapp/public/images/banners/<external ID>.png` |
+| Help screenshots, homepage pictures, logos | `webapp/public/images/help/`, `help-jury/`, `hacker/` |
+
+`.jpg` and `.svg` work too. The external ID is on the school's, team's or contest's page in the jury
+interface (schools registered by students have a UUID). Commit the file, build a new image and deploy
+it. The jury interface and the API do not upload or delete logos, photos and banners: such a change
+would only reach the running container and be gone with the next image.
+
+The blog is different: its thumbnails and the images in posts are uploaded in the jury interface and
+kept in the database (`blog_media`), like the problems and their test data.
+
 ## Versions
 
 Everything that would otherwise float is pinned:

@@ -12,9 +12,7 @@ use App\Service\EventLogService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
-use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
-use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
@@ -106,14 +104,7 @@ class TeamType extends AbstractExternalIdEntityType
                 'No'  => false,
             ],
         ]);
-        $builder->add('photoFile', FileType::class, [
-            'label'    => 'Photo',
-            'required' => false,
-        ]);
-        $builder->add('clearPhoto', CheckboxType::class, [
-            'label'    => 'Delete photo',
-            'required' => false,
-        ]);
+        // The photo is managed in git (images/teams/<external ID>.*), not uploaded here.
         $builder->add('addUserForTeam', ChoiceType::class, [
             'label'   => 'Add user to this team',
             'choices' => [
@@ -146,10 +137,6 @@ class TeamType extends AbstractExternalIdEntityType
                 $form->remove('addUserForTeam');
                 $form->remove('existingUser');
                 $form->remove('newUsername');
-            }
-
-            if (!$team || !$this->dj->assetPath((string)$team->getTeamid(), 'team')) {
-                $form->remove('clearPhoto');
             }
         });
     }

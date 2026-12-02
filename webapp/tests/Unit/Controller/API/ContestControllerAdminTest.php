@@ -13,7 +13,6 @@ use App\Utils\Utils;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Generator;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\Yaml\Yaml;
@@ -131,33 +130,14 @@ EOF;
         $object = $this->verifyApiJsonResponse('GET', $url, 200, $this->apiUser);
         self::assertArrayNotHasKey('banner', $object);
 
-        // Now upload a banner
-        $bannerFile = __DIR__ . '/../../../../public/images/DOMjudgelogo.svg';
-        $banner = new UploadedFile($bannerFile, 'DOMjudgelogo.svg');
-        $this->verifyApiJsonResponse('POST', $url . '/banner', 204, $this->apiUser, null, ['banner' => $banner]);
+        // Uploading one is refused: they are managed in git (AssetUpdateService::MANAGED_IN_GIT).
+        $file = new UploadedFile(__DIR__ . '/../../../../public/images/DOMjudgelogo.svg', 'DOMjudgelogo.svg');
+        $response = $this->verifyApiJsonResponse('POST', $url . '/banner', 400, $this->apiUser, null, ['banner' => $file]);
+        self::assertStringContainsString('managed in git', $response['message']);
 
-        // Verify we do have a banner now
-        $object = $this->verifyApiJsonResponse('GET', $url, 200, $this->apiUser);
-        $bannerConfig = [
-            [
-                'href'     => "contests/$id/banner",
-                'mime'     => 'image/svg+xml',
-                'filename' => 'banner.svg',
-                'width'    => 510,
-                'height'   => 1122,
-            ],
-        ];
-        self::assertSame($bannerConfig, $object['banner']);
+        // So is deleting one.
+        $this->verifyApiJsonResponse('DELETE', $url . '/banner', 400, $this->apiUser);
 
-        $this->client->request('GET', '/api' . $url . '/banner');
-        /** @var BinaryFileResponse $response */
-        $response = $this->client->getResponse();
-        self::assertFileEquals($bannerFile, $response->getFile()->getRealPath());
-
-        // Delete the banner again
-        $this->verifyApiJsonResponse('DELETE', $url . '/banner', 204, $this->apiUser);
-
-        // Verify we have no banner anymore
         $object = $this->verifyApiJsonResponse('GET', $url, 200, $this->apiUser);
         self::assertArrayNotHasKey('banner', $object);
     }

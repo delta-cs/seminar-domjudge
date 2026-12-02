@@ -5,7 +5,6 @@ namespace App\Tests\Unit\Controller\API;
 use App\DataFixtures\Test\SampleAffiliationsFixture;
 use App\Entity\TeamAffiliation;
 use App\Service\ConfigurationService;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class OrganizationControllerTest extends BaseTestCase
@@ -134,33 +133,14 @@ class OrganizationControllerTest extends BaseTestCase
         $object = $this->verifyApiJsonResponse('GET', $url, 200, 'admin');
         self::assertArrayNotHasKey('logo', $object);
 
-        // Now upload a logo
-        $logoFile = __DIR__ . '/../../../../public/js/hv.png';
-        $logo = new UploadedFile($logoFile, 'hv.png');
-        $this->verifyApiJsonResponse('POST', $url . '/logo', 204, 'admin', null, ['logo' => $logo]);
+        // Uploading one is refused: they are managed in git (AssetUpdateService::MANAGED_IN_GIT).
+        $file = new UploadedFile(__DIR__ . '/../../../../public/js/hv.png', 'hv.png');
+        $response = $this->verifyApiJsonResponse('POST', $url . '/logo', 400, 'admin', null, ['logo' => $file]);
+        self::assertStringContainsString('managed in git', $response['message']);
 
-        // Verify we do have a logo now
-        $object = $this->verifyApiJsonResponse('GET', $url, 200, 'admin');
-        $logoConfig = [
-            [
-                'href'     => "contests/demo/organizations/$id/logo",
-                'mime'     => 'image/png',
-                'filename' => 'logo.png',
-                'width'    => 181,
-                'height'   => 101,
-            ]
-        ];
-        self::assertSame($logoConfig, $object['logo']);
+        // So is deleting one.
+        $this->verifyApiJsonResponse('DELETE', $url . '/logo', 400, 'admin');
 
-        $this->client->request('GET', '/api' . $url . '/logo');
-        /** @var BinaryFileResponse $response */
-        $response = $this->client->getResponse();
-        self::assertFileEquals($logoFile, $response->getFile()->getRealPath());
-
-        // Delete the logo again
-        $this->verifyApiJsonResponse('DELETE', $url . '/logo', 204, 'admin');
-
-        // Verify we have no banner anymore
         $object = $this->verifyApiJsonResponse('GET', $url, 200, 'admin');
         self::assertArrayNotHasKey('logo', $object);
     }

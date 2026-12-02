@@ -3,35 +3,24 @@
 namespace App\Service;
 
 use App\Entity\AssetEntityInterface;
-use Symfony\Component\Filesystem\Filesystem;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
+/**
+ * Logos of affiliations, team photos and contest banners are managed in git: files in
+ * webapp/public/images/{affiliations,teams,banners}/, named by the external ID, built into the image.
+ * Uploading or deleting them through the jury interface or the API would only change the running
+ * container, and be lost with the next image, so it is refused.
+ */
 class AssetUpdateService
 {
-    public function __construct(protected readonly DOMJudgeService $dj, protected readonly EventLogService $eventLog)
-    {
-    }
+    final public const MANAGED_IN_GIT = 'Logos, team photos and banners are managed in git: add them as '
+        . 'webapp/public/images/{affiliations,teams,banners}/<external ID>.{png,jpg,svg} (see docker/README.md).';
 
-    /**
-     * Update assets for the given entity.
-     */
     public function updateAssets(AssetEntityInterface $entity): void
     {
-        $fs = new Filesystem();
-
         foreach ($entity->getAssetProperties() as $assetProperty) {
-            $assetPaths = [];
-            foreach (DOMJudgeService::MIMETYPE_TO_EXTENSION as $mimetype => $extension) {
-                $assetPaths[$mimetype] = $this->dj->fullAssetPath($entity, $assetProperty, $extension);
-            }
-            if ($entity->isClearAsset($assetProperty)) {
-                foreach ($assetPaths as $assetPath) {
-                    if (file_exists($assetPath)) {
-                        unlink($assetPath);
-                    }
-                }
-            } elseif ($entity->getAssetFile($assetProperty)) {
-                $assetPath = $assetPaths[$entity->getAssetFile($assetProperty)->getMimeType()];
-                $fs->copy($entity->getAssetFile($assetProperty)->getRealPath(), $assetPath);
+            if ($entity->isClearAsset($assetProperty) || $entity->getAssetFile($assetProperty)) {
+                throw new BadRequestHttpException(self::MANAGED_IN_GIT);
             }
         }
     }

@@ -6,15 +6,11 @@ use App\Entity\TeamAffiliation;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
-use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
-use Symfony\Component\Form\Extension\Core\Type\FileType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
 use Symfony\Component\Form\Extension\Core\Type\TextareaType;
 use Symfony\Component\Form\Extension\Core\Type\TextType;
 use Symfony\Component\Form\FormBuilderInterface;
-use Symfony\Component\Form\FormEvent;
-use Symfony\Component\Form\FormEvents;
 use Symfony\Component\Intl\Countries;
 use Symfony\Component\OptionsResolver\OptionsResolver;
 use Symfony\Component\Validator\Constraints\Regex;
@@ -62,27 +58,8 @@ class TeamAffiliationType extends AbstractExternalIdEntityType
                 'rows' => 6,
             ],
         ]);
-        $builder->add('logoFile', FileType::class, [
-            'label' => 'Logo',
-            'required' => false,
-        ]);
-        $builder->add('clearLogo', CheckboxType::class, [
-            'label' => 'Delete logo',
-            'required' => false,
-        ]);
+        // The logo is managed in git (images/affiliations/<external ID>.*), not uploaded here.
         $builder->add('save', SubmitType::class);
-
-        $builder->addEventListener(FormEvents::PRE_SET_DATA, function (FormEvent $event) {
-            /** @var TeamAffiliation|null $affiliation */
-            $affiliation = $event->getData();
-            $form = $event->getForm();
-
-            $id = $affiliation?->getExternalid();
-
-            if (!$affiliation || !$this->dj->assetPath($id, 'affiliation')) {
-                $form->remove('clearLogo');
-            }
-        });
     }
 
 
