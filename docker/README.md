@@ -178,12 +178,12 @@ Tested on a copy of the production database (27 November 2026):
 4. Deploy the judgehosts with the new `judgehost/compose.yml`: they need the host's cgroup tree
    writable and `cgroup: host` (DOMjudge 9 also supports cgroup v2). Keep the same `JUDGEDAEMON_PASSWORD`:
    it must match the judgehost user's password in the database.
-5. Move the blog's images into the database: put the copied `images` directory into the new
-   domserver's `media` volume (or anywhere in the container), then run
-   `docker compose exec domserver webapp/bin/console domjudge:blog:import-media`
-   (with `--source <dir>` if elsewhere; `--dry-run` first shows what it would do). It reports any
-   image it cannot find. From then on blog images live in the database and the volume is no longer
-   needed for them.
+5. Blog images move into the database by themselves: put the copied `images` directory into the
+   new domserver's `media` volume before its first start. At every start, if there are blog images
+   in it, the domserver imports what is not in the database yet (`60-blog-media.sh`, which runs
+   `bin/console domjudge:blog:import-media`; `--dry-run` shows what it would do). An image it cannot
+   find is reported in the container log and its post keeps showing the file. Once everything is
+   in, the volume is no longer needed for the blog.
 6. Problems with their own run script that write files for the program (`./..$PATH` in
    "Rozbalovač" and "Adresářový strom"): DOMjudge 9 puts the program's root one directory
    higher, so these scripts need `./../..$PATH` (Jury → Executables → edit). DOMjudge 9 also
