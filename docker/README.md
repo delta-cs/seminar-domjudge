@@ -87,6 +87,17 @@ buildx builder).
 - `deployment/`: Docker Compose files for production, one folder per machine: `domserver/`
   (the web interface and MySQL) and `judgehost/` (four judge daemons).
 
+## Images on the site
+
+| What | Managed | Kept in |
+|---|---|---|
+| Blog thumbnails and images in posts | uploaded in the jury blog editor | the database (`blog_media`) |
+| Logos of schools, team photos, contest banners | uploaded in the jury interface or the API, as upstream | the database (`asset`), and as files in `webapp/public/images/{affiliations,teams,banners}/`, which DOMjudge serves; every start writes them there from the database (`55-assets.sh`, `bin/console domjudge:assets:restore`) |
+| Problem statements, attachments, test case images | uploaded with the problems | the database, as upstream |
+| Help screenshots, homepage pictures, logos, flags | in git | built into the image |
+
+So the database backup holds everything uploaded, and no volume besides MySQL's is needed.
+
 ## Versions
 
 Everything that would otherwise float is pinned:
