@@ -2,8 +2,6 @@
 # Do not use it for production deployments; production uses docker/deployment/.
 # It is recommended to use `docker compose up` to start this stack. Note, don't
 # use sudo or the legacy docker-compose.
-# The development image is private on ghcr.io: log in once with
-# `docker login ghcr.io` (a GitHub token with read:packages).
 
 services:
   mariadb:
