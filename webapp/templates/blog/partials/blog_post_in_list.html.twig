@@ -1,7 +1,11 @@
 {% set link = path('blog_post', { 'slug':post.slug }) %}
+{# Thumbnails are in the database; posts not yet imported (app:blog:import-media) still use the old file. #}
+{% set thumbnail = post.thumbnail
+    ? path('blog_media', {'hash': post.thumbnail.hash, 'extension': post.thumbnail.extension})
+    : (post.thumbnailFileName ? asset('media/images/' ~ post.thumbnailFileName) | imagine_filter('cache') : null) %}
 <div class="d-flex flex-column align-items-start align-items-md-start flex-md-row">
     <a href="{{ link }}" class="align-self-center align-self-md-start blog-post-list-thumbnail">
-        <img src="{{ asset('media/images/' ~ post.thumbnailFileName) | imagine_filter('cache') }}"
+        <img src="{{ thumbnail }}"
              alt="{{ post.title }}"
              class="blog-post-list-thumbnail">
     </a>
