@@ -41,7 +41,7 @@ RUN apt-get update \
     texlive-fonts-recommended texlive-lang-european latexmk \
     sudo debootstrap libcgroup-dev procps \
     default-jre-headless default-jdk-headless \
-    supervisor apache2-utils lsb-release \
+    supervisor apache2 apache2-utils lsb-release \
     libcurl4-gnutls-dev libjsoncpp-dev libmagic-dev \
     enscript lpr ca-certificates less vim pv \
     php-pear php-dev software-properties-common python3-pygments rst2pdf gpg-agent tex-gyre \
