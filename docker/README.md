@@ -149,6 +149,7 @@ Domserver settings (`.env`), with defaults for 2 vCPU / 4 GB:
 | `HTTP_BIND` | 80 | where the web interface listens on the host |
 | `MAILER_DSN` | (empty: off) | sending email, for a forgotten password, e.g. `smtp://user:password@smtp.example.com:587` |
 | `MAILER_FROM` | | the sender of those emails, e.g. `Seminar <noreply@example.com>` |
+| `SENTRY_DSN` | (empty: off) | reporting errors to Sentry or GlitchTip, without who the visitor is or what they sent |
 
 For a 4 vCPU / 8 GB server, double the workers and the buffer pool. MySQL keeps no binary
 log: a single server does not need it, and by default it would keep 30 days of every change.
