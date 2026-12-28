@@ -518,7 +518,6 @@ jobs:
     runs-on: ubuntu-24.04
     container:
       image: *ci-image
-      options: --user domjudge
     permissions:
       actions: read
       contents: read
@@ -539,7 +538,7 @@ jobs:
         run: |
           (cd webapp && composer install --no-scripts)
           make configure
-          ./configure --enable-doc-build=no --prefix="$PWD/installdir"
+          ./configure --enable-doc-build=no --with-domjudge-user=domjudge --prefix="$PWD/installdir"
           make domserver
           make install-domserver
       - name: Build the language build scripts
@@ -548,8 +547,7 @@ jobs:
         if: ${{ matrix.language == 'cpp' }}
         run: |
           make judgehost
-          sudo make install-judgehost
-          sudo chown -R domjudge ./installdir
+          make install-judgehost
       - name: Leave out the bundled third-party code
         run: rm -rf webapp/public/js/monaco doc/manual/_static
       - name: Analyze
