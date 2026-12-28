@@ -75,6 +75,9 @@ if [[ -z "$(file_or_env MAILER_DSN)" ]]; then
 	set_env_local MAILER_DSN 'null://null'
 fi
 
+# Where errors are reported, with a Sentry SDK; empty: nowhere.
+set_env_local SENTRY_DSN "$(file_or_env SENTRY_DSN)"
+
 NGINX_CONFIG_FILE=/etc/nginx/snippets/domjudge-inner
 
 # Set up BaseURL

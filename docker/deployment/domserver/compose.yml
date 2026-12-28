@@ -28,6 +28,8 @@ services:
       # Sending email, for a forgotten password; empty: off.
       MAILER_DSN: ${MAILER_DSN:-}
       MAILER_FROM: ${MAILER_FROM:-}
+      # Reporting errors to Sentry or GlitchTip; empty: off.
+      SENTRY_DSN: ${SENTRY_DSN:-}
 
   database:
     image: mysql:8.4.13
